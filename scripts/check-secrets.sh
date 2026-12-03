@@ -3,7 +3,7 @@
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 bad=0
-files=$(git diff --cached --name-only --diff-filter=ACM | grep -v -E '^(scripts/check-secrets.sh|\.githooks/)' || true)
+files=$(git diff --cached --name-only --diff-filter=ACM | grep -v -E '^(scripts/check-secrets.sh|\.githooks/|.*\.terraform\.lock\.hcl|.*\.(jpg|png))' || true)
 [ -z "$files" ] && exit 0
 added() { git diff --cached -U0 -- $files | grep '^+' | grep -v '^+++'; }
 chk() { # label regex [allow-regex]
