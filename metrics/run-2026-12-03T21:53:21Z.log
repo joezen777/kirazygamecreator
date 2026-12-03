@@ -1,0 +1,46 @@
+👻 Running spec: /workspace/repo/game-spec/TASK.md
+
+[Build Category Solitaire v1] Task started
+  Spec: `TASK.md`
+
+[Build Category Solitaire v1] Plan ready
+  22 task(s):
+  1. Scaffold Vite React TS app
+  2. Install dependencies
+  3. Create starter deck JSON
+  4. Define game types and deck loader
+  5. Add deck JSON validation test
+  6. Implement deal and shuffle
+  7. Implement draw and recycle
+  8. Implement move legality rules
+  9. Implement applyMove with auto-flip
+  10. Implement category completion and win
+  11. Unit tests for setup and stock
+  12. Unit tests for moves and scoring
+  13. Web Audio sound module
+  14. Game state hook
+  15. Card and slot components
+  16. Top area: stock, draft, foundation
+  17. Tableau component
+  18. Drag and drop plus tap-to-move
+  19. HUD, menu and win modal
+  20. Assemble App and theme
+  21. Write README
+  22. Final verification
+
+[Build Category Solitaire v1] Parallel group
+  Running 2 tasks: Scaffold Vite React TS app, Install dependencies
+
+[Build Category Solitaire v1] Error: Task 1/22 failed
+  Scaffold Vite React TS app
+1 tool call was refused because this task run is unattended: no approval handler is attached and no hook auto-approve trusts this tool, so only tools listed in hooks.auto_approve_tools can run here
+
+[Build Category Solitaire v1] Error: Task 2/22 failed
+  Install dependencies
+1 tool call was refused because this task run is unattended: no approval handler is attached and no hook auto-approve trusts this tool, so only tools listed in hooks.auto_approve_tools can run here
+
+Lesson learned
+  Before starting an unattended task, check that every tool it needs is listed in hooks.auto_approve_tools. If one is missing, report it as a blocker right away.
+
+Lesson learned
+  Before running an install or other shell command in an unattended task, confirm the tool is listed in hooks.auto_approve_tools. If it is not, stop and report the missing approval as a blocker.
