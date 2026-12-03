@@ -45,3 +45,4 @@ Purpose: compare multi-agent autonomous coding against the other methods in cate
 - Stock Kiro Crew image lacks Node; use `local/Dockerfile` (kirocrew-node:local).
 - Crew auto-approves a program *name* only if it resolves in a trusted system dir (/usr/bin etc.); `/usr/local/bin` programs (node/npm) need a human-witnessed approval, so install them under /usr in `local/Dockerfile`. Allowlist entries match tool *titles* ("Write File") and shell command text (`npm *`).
 - `game-spec/TASK_PROGRESS.md` is written by Task Runner and contains tokens/elapsed; keep it for metrics.
+- Headless `kirocrew run` keeps declining compound shell commands (`cd x && ...`, loops) via `name_grant` even with allowlist globs. Don't keep loosening the allowlist by trial and error; use the dashboard's per-run auto-approve toggle (TTL-bound, the documented unattended path) or ask the user to choose `gateway --approval yolo`.

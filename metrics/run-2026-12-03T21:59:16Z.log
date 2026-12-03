@@ -1,0 +1,35 @@
+👻 Running spec: /workspace/repo/game-spec/TASK.md
+
+[Build Category Solitaire v1] Task started
+  Spec: `TASK.md`
+
+[Build Category Solitaire v1] Plan ready
+  21 task(s):
+  1. Scaffold Vite React TS app
+  2. Install dependencies
+  3. Create starter deck JSON
+  4. Define game types
+  5. Implement deck loading and shuffle
+  6. Implement initial deal
+  7. Implement draw and recycle
+  8. Implement move validation
+  9. Implement move application and auto-flip
+  10. Implement foundation counter, completion and win
+  11. Write game unit tests
+  12. Add starter deck test
+  13. Implement Web Audio sounds
+  14. Create game state hook
+  15. Build Card and slot components
+  16. Build top row and Foundation components
+  17. Build Tableau component
+  18. Add drag-and-drop and tap-to-move
+  19. Add header, menu and win modal
+  20. Write README
+  21. Final verification
+
+[Build Category Solitaire v1] Error: Task 1/21 failed
+  Scaffold Vite React TS app
+1 tool call was refused because this task run is unattended: no approval handler is attached and no hook auto-approve trusts this tool, so only tools listed in hooks.auto_approve_tools can run here
+
+Lesson learned
+  Before running an unattended task, confirm that every tool it needs is listed in hooks.auto_approve_tools, or choose only pre-approved tools, and report the missing approval instead of retrying.
