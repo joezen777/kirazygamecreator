@@ -30,3 +30,7 @@ Purpose: compare multi-agent autonomous coding against the other methods in cate
 
 ## Lessons learned
 - Gemini share links (gemini.google.com/share/...) cannot be fetched by WebFetch ("Header overflow"). Paste the conversation into a local file instead.
+- No `docker compose` plugin on this Mac; use plain `docker run` (see `scripts/local-up.sh`).
+- zsh doesn't word-split unquoted vars; wrap loops in `bash -c`.
+- Colima's Ubuntu 24.04 VM blocks user namespaces (AppArmor), so Kiro Crew's sandbox probe fails. Changing VM sysctls was denied by the auto-mode classifier — ask the user.
+- Don't use `/tmp`; use the session scratchpad.
