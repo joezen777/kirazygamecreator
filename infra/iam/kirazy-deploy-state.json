@@ -1,0 +1,15 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    { "Sid": "TerraformStateBucket", "Effect": "Allow",
+      "Action": ["s3:GetObject","s3:PutObject","s3:DeleteObject","s3:ListBucket","s3:GetBucketLocation","s3:GetBucketVersioning"],
+      "Resource": ["arn:aws:s3:::kirazy-tfstate-<ACCOUNT>", "arn:aws:s3:::kirazy-tfstate-<ACCOUNT>/*"] },
+    { "Sid": "CallerIdentity", "Effect": "Allow", "Action": ["sts:GetCallerIdentity"], "Resource": "*" },
+    { "Sid": "ReadPublicAmiParam", "Effect": "Allow", "Action": ["ssm:GetParameter","ssm:GetParameters"],
+      "Resource": "arn:aws:ssm:*::parameter/aws/service/ami-amazon-linux-latest/*" },
+    { "Sid": "AppSecretsInParameterStore", "Effect": "Allow",
+      "Action": ["ssm:PutParameter","ssm:DeleteParameter","ssm:GetParameter","ssm:GetParameters","ssm:AddTagsToResource","ssm:RemoveTagsFromResource","ssm:ListTagsForResource"],
+      "Resource": "arn:aws:ssm:*:<ACCOUNT>:parameter/kirazy/*" },
+    { "Sid": "DescribeParameters", "Effect": "Allow", "Action": ["ssm:DescribeParameters"], "Resource": "*" }
+  ]
+}

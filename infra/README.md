@@ -6,9 +6,18 @@ username/password sign-in (admin-created users), SSM Parameter Store for secrets
 Request path: browser → CloudFront → oauth2-proxy (Cognito OIDC) → kirocrew gateway (:5476, not published).
 
 ## Deploy from CI
-1. One-time: `terraform -chdir=infra/bootstrap apply -var github_repo=OWNER/REPO -var aws_profile=PROFILE` (local state).
-2. Set GitHub repo variables from its outputs: `AWS_ROLE_ARN`, `TF_STATE_BUCKET`, plus `AWS_REGION` and `TF_USERS_JSON` (`{"you@example.com":"Name"}`). Create a GitHub environment `aws` with required reviewers.
+1. One-time, from a machine with admin-ish AWS access (idempotent; re-run to update policies):
+   ```bash
+   infra/iam/setup-github-actions-role.sh --profile <aws-profile> --repo OWNER/REPO --dry-run   # review
+   infra/iam/setup-github-actions-role.sh --profile <aws-profile> --repo OWNER/REPO --set-gh-vars  # needs `gh auth login`
+   ```
+   It creates: GitHub OIDC provider, versioned/encrypted S3 state bucket, role `kirazy-github-actions-deploy`
+   (trust limited to `repo:OWNER/REPO:*`), and three least-privilege policies (`kirazy-deploy-state|compute|edge-auth`,
+   templated in `infra/iam/*.json`; account id is substituted at run time, never committed).
+   Without `--set-gh-vars` it prints `AWS_ROLE_ARN`, `TF_STATE_BUCKET`, `AWS_REGION` to paste into GitHub repo variables.
+2. Also set repo variable `TF_USERS_JSON` (`{"you@example.com":"Name"}`) and create a GitHub environment `aws` with required reviewers.
 3. Run the `terraform` workflow (`apply` / `destroy`), or merge to main.
+   If a step fails with AccessDenied, add the action to the matching `infra/iam/*.json` and re-run the script.
 
 ## Deploy locally (test)
 ```bash

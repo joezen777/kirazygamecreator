@@ -1,0 +1,17 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    { "Sid": "CloudFront", "Effect": "Allow",
+      "Action": ["cloudfront:CreateDistribution","cloudfront:UpdateDistribution","cloudfront:DeleteDistribution","cloudfront:GetDistribution","cloudfront:GetDistributionConfig",
+                 "cloudfront:ListDistributions","cloudfront:TagResource","cloudfront:UntagResource","cloudfront:ListTagsForResource",
+                 "cloudfront:GetCachePolicy","cloudfront:ListCachePolicies","cloudfront:GetOriginRequestPolicy","cloudfront:ListOriginRequestPolicies"],
+      "Resource": "*" },
+    { "Sid": "CognitoUserPools", "Effect": "Allow",
+      "Action": ["cognito-idp:CreateUserPool","cognito-idp:DeleteUserPool","cognito-idp:DescribeUserPool","cognito-idp:UpdateUserPool","cognito-idp:GetUserPoolMfaConfig","cognito-idp:SetUserPoolMfaConfig",
+                 "cognito-idp:CreateUserPoolDomain","cognito-idp:DeleteUserPoolDomain","cognito-idp:DescribeUserPoolDomain",
+                 "cognito-idp:CreateUserPoolClient","cognito-idp:DeleteUserPoolClient","cognito-idp:DescribeUserPoolClient","cognito-idp:UpdateUserPoolClient",
+                 "cognito-idp:AdminCreateUser","cognito-idp:AdminDeleteUser","cognito-idp:AdminGetUser","cognito-idp:AdminUpdateUserAttributes",
+                 "cognito-idp:ListUserPools","cognito-idp:ListUserPoolClients","cognito-idp:TagResource","cognito-idp:UntagResource","cognito-idp:ListTagsForResource"],
+      "Resource": "*" }
+  ]
+}
