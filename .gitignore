@@ -1,0 +1,10 @@
+.DS_Store
+node_modules/
+.terraform/
+*.tfstate*
+*.tfvars
+!example.tfvars
+.env
+local/kirocrew-seccomp.json.bak
+dist/
+metrics/*.tmp
