@@ -38,3 +38,6 @@ Purpose: compare multi-agent autonomous coding against the other methods in cate
 - zsh doesn't word-split unquoted vars; wrap loops in `bash -c`.
 - Colima's Ubuntu 24.04 VM blocks user namespaces (AppArmor), so Kiro Crew's sandbox probe fails. Changing VM sysctls was denied by the auto-mode classifier — ask the user.
 - Don't use `/tmp`; use the session scratchpad.
+- Terraform local test: use a gitignored `backend_override.tf` with a local backend; always `terraform destroy` afterwards (CloudFront takes ~9 min to create, ~3 to destroy).
+- AWS profile tokens expire hourly; re-check `aws sts get-caller-identity` before long applies.
+- Pre-commit scanner ignores `.terraform.lock.hcl` and images (hash/binary false positives).
