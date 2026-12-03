@@ -24,7 +24,7 @@ for f in .kiro/agents/*.json; do
   docker cp "$f" kirocrew:/home/kirocrew/.kiro/crew/agents/
 done
 # Unattended Task Runner needs an explicit tool allowlist (runs inside the Crew sandbox, behind its deny-list).
-docker exec kirocrew kirocrew config set hooks '{"auto_approve_tools":["fs_read","fs_write","execute_bash","grep","glob"]}' >/dev/null
+docker exec kirocrew kirocrew config set hooks '{"auto_approve_tools":["shell","read","write","str_replace","grep","glob","fs_read","fs_write","execute_bash"]}' >/dev/null
 docker exec kirocrew git config --global --add safe.directory /workspace/repo
 docker logs kirocrew 2>&1 | grep '\[entrypoint\]' || true
 cat <<M

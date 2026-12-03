@@ -1,0 +1,43 @@
+👻 Running spec: /workspace/repo/game-spec/TASK.md
+
+[Build Category Solitaire v1] Task started
+  Spec: `TASK.md`
+
+[Build Category Solitaire v1] Plan ready
+  19 task(s):
+  1. Scaffold Vite React TS app
+  2. Install dependencies
+  3. Create starter deck JSON
+  4. Define game types and deck loader
+  5. Implement deal logic
+  6. Implement draw and recycle
+  7. Implement move validation rules
+  8. Implement move execution and auto-flip
+  9. Implement foundation counter, completion and win
+  10. Write unit tests for the game logic
+  11. Add Web Audio sound module
+  12. Add game state hook
+  13. Build Card and slot components
+  14. Build stock, draft and foundation UI
+  15. Build tableau UI with overlapping cards
+  16. Add drag-and-drop and tap-to-move
+  17. Add header, score, menu and win modal
+  18. Write README
+  19. Final verification
+
+[Build Category Solitaire v1] Parallel group
+  Running 2 tasks: Scaffold Vite React TS app, Install dependencies
+
+[Build Category Solitaire v1] Error: Task 2/19 failed
+  Install dependencies
+1 tool call was refused because this task run is unattended: no approval handler is attached and no hook auto-approve trusts this tool, so only tools listed in hooks.auto_approve_tools can run here
+
+[Build Category Solitaire v1] Error: Task 1/19 failed
+  Scaffold Vite React TS app
+2 tool calls were refused because this task run is unattended: no approval handler is attached and no hook auto-approve trusts this tool, so only tools listed in hooks.auto_approve_tools can run here
+
+Lesson learned
+  Before running an unattended task, check that every tool it needs (such as the shell command for installing dependencies) is listed in hooks.auto_approve_tools, or fail fast and report the missing approval.
+
+Lesson learned
+  Before starting an unattended task such as scaffolding a project, confirm that every tool it needs (shell commands, file writes) is listed in hooks.auto_approve_tools, and if any is missing, stop at once and report which tool needs approval.
