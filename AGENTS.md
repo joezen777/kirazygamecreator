@@ -41,3 +41,5 @@ Purpose: compare multi-agent autonomous coding against the other methods in cate
 - Terraform local test: use a gitignored `backend_override.tf` with a local backend; always `terraform destroy` afterwards (CloudFront takes ~9 min to create, ~3 to destroy).
 - AWS profile tokens expire hourly; re-check `aws sts get-caller-identity` before long applies.
 - Pre-commit scanner ignores `.terraform.lock.hcl` and images (hash/binary false positives).
+- `kirocrew run` is unattended: tool calls are refused unless allowlisted via `kirocrew config set hooks '{"auto_approve_tools":[...]}'` (set in `scripts/local-up.sh`). Restart the container after changing it.
+- Stock Kiro Crew image lacks Node; use `local/Dockerfile` (kirocrew-node:local).
