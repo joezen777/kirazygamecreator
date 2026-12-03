@@ -43,3 +43,5 @@ Purpose: compare multi-agent autonomous coding against the other methods in cate
 - Pre-commit scanner ignores `.terraform.lock.hcl` and images (hash/binary false positives).
 - `kirocrew run` is unattended: tool calls are refused unless allowlisted via `kirocrew config set hooks '{"auto_approve_tools":[...]}'` (see `scripts/local-up.sh`). The KAS engine names tools `shell`/`read`/`write`/`str_replace`, NOT kiro-cli names (`execute_bash` etc.) — list both. Restart the container after changing it.
 - Stock Kiro Crew image lacks Node; use `local/Dockerfile` (kirocrew-node:local).
+- Crew auto-approves a program *name* only if it resolves in a trusted system dir (/usr/bin etc.); `/usr/local/bin` programs (node/npm) need a human-witnessed approval, so install them under /usr in `local/Dockerfile`. Allowlist entries match tool *titles* ("Write File") and shell command text (`npm *`).
+- `game-spec/TASK_PROGRESS.md` is written by Task Runner and contains tokens/elapsed; keep it for metrics.
