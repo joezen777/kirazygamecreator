@@ -8,3 +8,4 @@ node_modules/
 local/kirocrew-seccomp.json.bak
 dist/
 metrics/*.tmp
+*_override.tf

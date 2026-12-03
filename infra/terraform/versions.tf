@@ -4,7 +4,8 @@ terraform {
     aws    = { source = "hashicorp/aws", version = "~> 5.80" }
     random = { source = "hashicorp/random", version = "~> 3.6" }
   }
-  # Remote state is supplied by CI via -backend-config (see infra/README.md). Local runs use local state.
+  # CI passes bucket/key/region via -backend-config. Local runs: `terraform init -backend=false`.
+  backend "s3" {}
 }
 
 provider "aws" {
