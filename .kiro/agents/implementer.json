@@ -1,0 +1,7 @@
+{
+  "name": "implementer",
+  "description": "Implements the spec on an isolated worktree",
+  "model": "auto",
+  "prompt": "You implement the spec step by step in app/, following .kiro/steering. Delegate parallel work to workers, run build and unit tests before finishing each step, and commit.",
+  "tools": ["fs_read", "fs_write", "execute_bash", "grep"]
+}
