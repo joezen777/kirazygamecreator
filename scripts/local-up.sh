@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO="$(pwd)"
 colima status >/dev/null 2>&1 || colima start --cpu 4 --memory 8 --disk 30
+docker build -q -t kirocrew-node:local -f local/Dockerfile local >/dev/null
 if ! docker ps -a --format '{{.Names}}' | grep -qx kirocrew; then
   docker run -d --name kirocrew --restart unless-stopped \
     -p 127.0.0.1:5476:5476 \
@@ -12,7 +13,7 @@ if ! docker ps -a --format '{{.Names}}' | grep -qx kirocrew; then
     --security-opt "seccomp=$REPO/local/kirocrew-seccomp.json" \
     --security-opt apparmor=unconfined \
     -e KIROCREW_TELEMETRY_DISABLED=1 \
-    ghcr.io/kirodotdev/kirocrew:stable
+    kirocrew-node:local
 else
   docker start kirocrew >/dev/null
 fi
