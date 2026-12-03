@@ -1,0 +1,32 @@
+# AGENTS.md
+
+Standards for anyone (human or AI) working in this repo. Update this file as lessons are learned.
+
+## Goal
+Build a repo that can run a Kiro multi-agent ("swarm"/"crew") setup either:
+- **Locally** on macOS in a Colima container, or
+- **On AWS**, deployed via Terraform + GitHub Actions, with users signing in through Cognito (basic username/password auth).
+
+Done when the Kiro crew instance can automatically build the first version of the game described in
+https://github.com/joezen777/categorysolitaire.
+
+Purpose: compare multi-agent autonomous coding against the other methods in categorysolitaire (vibe, steering, spec-driven) on **token usage, speed, and accuracy**. Record metrics as you go.
+
+## Constraints
+- AWS **free tier services only**. Check any new service against the free tier before adding it, and note it in the PR/commit.
+- No secrets in git. Use env vars, GitHub Actions secrets, or AWS SSM/Secrets Manager free-tier options.
+
+## Commit standards
+- Commit after **each completed task**.
+- Format: `<L>: <type>: <summary> [~<N>k tokens]`
+  - `L` is the authorship letter:
+    - `A` — Claude did it autonomously
+    - `V` — the user typed in a manual change
+    - `S` — feedback/interaction between Claude and the user was required
+  - `type` is a conventional-commit type (`feat`, `fix`, `docs`, `chore`, `ci`, `infra`, `test`, `refactor`).
+  - `[~Nk tokens]` is the estimated tokens used for that task (rough estimate, including subagents).
+- Example: `A: docs: add AGENTS.md conventions [~35k tokens]`
+- Keep the Claude `Co-Authored-By` trailer when committing via Claude.
+
+## Lessons learned
+- Gemini share links (gemini.google.com/share/...) cannot be fetched by WebFetch ("Header overflow"). Paste the conversation into a local file instead.
