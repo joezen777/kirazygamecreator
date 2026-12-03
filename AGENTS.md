@@ -14,7 +14,11 @@ Purpose: compare multi-agent autonomous coding against the other methods in cate
 
 ## Constraints
 - AWS **free tier services only**. Check any new service against the free tier before adding it, and note it in the PR/commit.
-- No secrets in git. Use env vars, GitHub Actions secrets, or AWS SSM/Secrets Manager free-tier options.
+- **NEVER commit secrets, AWS account numbers, or email addresses** (anyone's, including the user's) — not in code, docs, tfvars, state, logs, commit messages, or examples. This covers access keys, tokens, passwords, client secrets, ARNs/IDs containing a 12-digit account number, and real emails.
+  - Use env vars, GitHub Actions secrets/variables, or SSM Parameter Store. Terraform state, `*.tfvars` (except `example.tfvars`) and `.env` stay untracked.
+  - Placeholders only: `you@example.com`, `123456789012`.
+  - Enforced by `.githooks/pre-commit` (runs `scripts/check-secrets.sh`). Enable with `git config core.hooksPath .githooks`. Never bypass with `--no-verify`.
+  - If something leaks: stop, tell the user, rotate the secret, and scrub history before pushing.
 
 ## Commit standards
 - Commit after **each completed task**.
