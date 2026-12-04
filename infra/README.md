@@ -1,6 +1,6 @@
 # AWS deployment (free tier only)
 
-Stack: EC2 t3.micro (Docker: kirocrew + oauth2-proxy) behind CloudFront (free HTTPS domain), Cognito user pool for
+Stack: EC2 t3.small (`instance_type`) (Docker: kirocrew + oauth2-proxy) behind CloudFront (free HTTPS domain), Cognito user pool for
 username/password sign-in (admin-created users), SSM Parameter Store for secrets, SSM Session Manager (no SSH).
 
 Request path: browser → CloudFront → oauth2-proxy (Cognito OIDC) → kirocrew gateway (:5476, not published).
@@ -43,11 +43,16 @@ Workspace delivery: the GitHub remote isn't pushed yet, so `push` sends a ~15 KB
 (no S3 bucket, no extra IAM). The token is minted over an interactive session, not Run Command, so it isn't stored in
 SSM command history. Pull results back with `scripts/aws-crew.sh shell` + `git -C /opt/kirazy/repo log` (or a git bundle).
 
+## Verified (2026-12-04)
+Apply 16 resources; Node 24 image built on boot; `kirocrew doctor` sandbox backend `namespace`, ready; allowlist applied;
+`push` git-inits /workspace/repo and installs 5 agents; t3.micro -> t3.small resize in place (~2 min).
+
 ## Verified (2026-12-03)
 Apply (16 resources, ~9 min, CloudFront is the slow part), `/ping` 200, `/` → 302 to Cognito hosted UI, containers healthy,
 inner sandbox active on Amazon Linux, destroy clean.
 
 ## Known limitations / caveats
 - The kirocrew gateway has its own token (`kirocrew token`); Cognito gates network access but doesn't yet inject that token. Admins mint a link via SSM.
-- t3.micro (1 GB + 2 GB swap) is tight for the embedding model; free-tier eligibility depends on account age (new accounts use credits).
+- t3.micro (1 GB) swaps at idle (~740 MB RAM+swap before any session); t3.small (2 GB) idles at ~940 MB with no swap. Free-tier eligibility depends on account age (new accounts: credit-based Free plan, t3.small eligible; older accounts: t3.micro only, set `-var instance_type=t3.micro -var swap_gb=4`).
+- Public IPv4 (the EIP) is billed $0.005/h even while attached, unless covered by free-tier/credits.
 - CloudFront 1 TB/mo, Cognito 10k MAU, EBS 30 GB, SSM standard params are free-tier; EIP is free only while attached.
