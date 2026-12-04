@@ -80,7 +80,7 @@ resource "aws_instance" "gw" {
   # Hop limit 1: containers (one NAT hop away) cannot fetch the instance role's credentials from IMDS.
   metadata_options {
     http_tokens                 = "required"
-    http_put_response_hop_limit = 1
+    http_put_response_hop_limit = 2 # containers on the Docker bridge can use the instance role (user-requested for Bedrock/Nova Act/AgentCore)
   }
   root_block_device {
     volume_size = 30 # free tier EBS: 30 GB
@@ -135,6 +135,15 @@ resource "aws_iam_role_policy" "ai_services" {
       Effect   = "Allow"
       Action   = ["bedrock:*", "nova-act:*", "bedrock-agentcore:*"]
       Resource = "*"
+      },
+      {
+        Sid      = "PassRolesToAiServices"
+        Effect   = "Allow"
+        Action   = ["iam:PassRole"]
+        Resource = "*"
+        Condition = {
+          StringEquals = { "iam:PassedToService" = ["bedrock.amazonaws.com", "bedrock-agentcore.amazonaws.com"] }
+        }
     }]
   })
 }

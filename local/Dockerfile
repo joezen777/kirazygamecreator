@@ -16,5 +16,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends curl xz-utils c
  && DEBIAN_FRONTEND=noninteractive npx -y "playwright@${PLAYWRIGHT_VERSION}" install-deps chromium \
  && mkdir -p "$PLAYWRIGHT_BROWSERS_PATH" && chown kirocrew:kirocrew "$PLAYWRIGHT_BROWSERS_PATH" \
  && rm -rf /var/lib/apt/lists/* /root/.npm
+# AWS CLI v2 + boto3 so Crew agents can call Bedrock / Nova Act / AgentCore (credentials come from the instance role via IMDS on AWS)
+RUN apt-get update && apt-get install -y --no-install-recommends unzip \
+ && a="$(uname -m)" \
+ && curl -fsS -o /tmp/awscliv2.zip "https://awscli.amazonaws.com/awscli-exe-linux-${a}.zip" \
+ && unzip -q /tmp/awscliv2.zip -d /tmp && /tmp/aws/install -i /usr/local/aws-cli -b /usr/local/bin \
+ && rm -rf /tmp/aws /tmp/awscliv2.zip /var/lib/apt/lists/* \
+ && pip install --no-cache-dir boto3
 USER kirocrew
 RUN npx -y "playwright@${PLAYWRIGHT_VERSION}" install chromium && rm -rf /home/kirocrew/.npm
