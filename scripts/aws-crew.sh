@@ -76,10 +76,18 @@ chmod 600 ~/.ssh/config ~/.ssh/known_hosts; echo "PUBLIC KEY (\$R):"; cat \$K.pu
 EOF
     ;;
   mcp)
-    # Install the pinned MCP servers from local/crew-mcp.json into the container's ~/.kiro/crew/mcp.json, then probe them.
+    # Merge the pinned MCP servers from local/crew-mcp.json into the container's ~/.kiro/crew/mcp.json, then probe them.
     b64=$(base64 < local/crew-mcp.json | tr -d '\n')
     run <<EOF
-echo '$b64' | base64 -d | docker exec -i kirocrew sh -c 'cat > ~/.kiro/crew/mcp.json'
+echo '$b64' | base64 -d > /tmp/crew-mcp.json
+docker cp /tmp/crew-mcp.json kirocrew:/tmp/crew-mcp.json && rm -f /tmp/crew-mcp.json
+docker exec kirocrew python3 -c '
+import json,os
+p=os.path.expanduser("~/.kiro/crew/mcp.json"); n=json.load(open("/tmp/crew-mcp.json"))
+try: cur=json.load(open(p))
+except Exception: cur={}
+cur.setdefault("mcpServers",{}).update(n["mcpServers"])   # merge: keep servers added in the dashboard
+json.dump(cur,open(p,"w"),indent=2); print("servers:",sorted(cur["mcpServers"]))'
 docker exec kirocrew sh -c 'chmod 600 ~/.kiro/crew/mcp.json; cat ~/.kiro/crew/mcp.json | head -3'
 docker exec kirocrew kirocrew doctor 2>&1 | grep -i -A12 -E '^MCP|mcp server|probe' | head -30
 EOF
