@@ -1,48 +1,83 @@
+Content-Type: multipart/mixed; boundary="//"
+MIME-Version: 1.0
+
+--//
+Content-Type: text/cloud-config; charset="us-ascii"
+
+#cloud-config
+# Run the script below on EVERY boot, so a user_data change (Terraform stops/starts the instance) is applied in place
+# without replacing the instance or the kirocrew-home volume. The script is idempotent.
+cloud_final_modules:
+- [scripts-user, always]
+
+--//
+Content-Type: text/x-shellscript; charset="us-ascii"
+
 #!/bin/bash
-set -euxo pipefail
-exec > >(tee /var/log/kirocrew-boot.log) 2>&1
+# No `set -x`: it would print SSM secrets into the boot log, cloud-init output and the EC2 console.
+set -euo pipefail
+umask 077
+exec >> /var/log/kirocrew-boot.log 2>&1
+echo "== boot $(date -Is)"
+# cloud-init keeps scripts from earlier user_data in this dir and `scripts-user always` runs them all: drop any that
+# isn't this one (the pre-multipart script ran with `set -x` and would print secrets again).
+for f in /var/lib/cloud/instance/scripts/*; do [ "$f" -ef "$0" ] || rm -f "$f"; done
 
 # Small instance: add swap for the embedding model (~610 MB) and npm/vite builds
-fallocate -l ${swap_gb}G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
-echo '/swapfile none swap sw 0 0' >> /etc/fstab
+if [ ! -f /swapfile ]; then
+  fallocate -l ${swap_gb}G /swapfile && chmod 600 /swapfile && mkswap /swapfile
+fi
+grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+swapon /swapfile 2>/dev/null || true
 sysctl -w vm.swappiness=10
 
-dnf install -y docker git
+command -v docker >/dev/null && command -v git >/dev/null || dnf install -y docker git
 systemctl enable --now docker
 
-CLIENT_SECRET=$(aws ssm get-parameter --region ${region} --with-decryption --name ${secret_param} --query Parameter.Value --output text)
-COOKIE_SECRET=$(aws ssm get-parameter --region ${region} --with-decryption --name ${cookie_param} --query Parameter.Value --output text)
-
-curl -fsSL https://raw.githubusercontent.com/kirodotdev/KiroCrew/main/docker/seccomp/kirocrew-seccomp.json -o /etc/kirocrew-seccomp.json
+[ -s /etc/kirocrew-seccomp.json ] || curl -fsSL https://raw.githubusercontent.com/kirodotdev/KiroCrew/main/docker/seccomp/kirocrew-seccomp.json -o /etc/kirocrew-seccomp.json
+chmod 644 /etc/kirocrew-seccomp.json
 
 # Derived image = local/Dockerfile (Node 24 under /usr so Crew can auto-approve node/npm). Same file as local runs.
-mkdir -p /opt/kirazy/image /opt/kirazy/repo
-echo '${dockerfile_b64}' | base64 -d > /opt/kirazy/image/Dockerfile
+install -d -m 755 /opt/kirazy /opt/kirazy/image /opt/kirazy/repo /opt/kirazy/broker
+echo '${dockerfile_b64}' | base64 -d | gunzip > /opt/kirazy/image/Dockerfile
 docker build -q -t kirocrew-node:local --build-arg BASE=${image} /opt/kirazy/image
+echo '${broker_b64}' | base64 -d | gunzip > /opt/kirazy/broker/crew-broker.py && chmod 644 /opt/kirazy/broker/crew-broker.py
+echo '${auth_up_b64}' | base64 -d | gunzip > /opt/kirazy/auth-up.sh && chmod 700 /opt/kirazy/auth-up.sh
 
 # Crew workspace: /opt/kirazy/repo (filled by scripts/aws-crew.sh push via SSM) -> /workspace/repo, like local.
-chown "$(docker run --rm --entrypoint id kirocrew-node:local -u):$(docker run --rm --entrypoint id kirocrew-node:local -g)" /opt/kirazy/repo
+[ -n "$(ls -A /opt/kirazy/repo)" ] || chown "$(docker run --rm --entrypoint id kirocrew-node:local -u):$(docker run --rm --entrypoint id kirocrew-node:local -g)" /opt/kirazy/repo
 
-docker network create kc || true
-docker run -d --name kirocrew --restart unless-stopped --network kc \
-  -v kirocrew-home:/home/kirocrew -v /opt/kirazy/repo:/workspace/repo \
-  --security-opt seccomp=/etc/kirocrew-seccomp.json --security-opt apparmor=unconfined \
-  -e KIROCREW_TELEMETRY_DISABLED=1 -e KIROCREW_CORS_ORIGINS=https://${cf_domain} \
-  kirocrew-node:local
+# Pod-style network namespace: a pause container owns it and publishes :80 (CloudFront-only via SG). kirocrew,
+# oauth2-proxy and nginx join it, so the gateway sees the proxy as a loopback peer and can bind 127.0.0.1 only.
+docker network create kc >/dev/null 2>&1 || true
+docker rm -f oauth2-proxy >/dev/null 2>&1 || true    # pre-namespace layout published :80 itself
+if ! docker inspect -f '{{.State.Running}}' kirazy-net 2>/dev/null | grep -q true; then
+  docker rm -f kirazy-net >/dev/null 2>&1 || true
+  docker run -d --name kirazy-net --restart always --network kc -p 80:8080 --memory 16m ${pause_image} >/dev/null
+  NETNEW=1
+fi
 
-# Same unattended tool allowlist as scripts/local-up.sh (local/crew-hooks.json); restart so it takes effect.
-for i in $(seq 1 30); do
-  docker exec kirocrew kirocrew config set hooks '${hooks_json}' >/dev/null && break
-  sleep 5
-done
-docker exec kirocrew git config --global --add safe.directory /workspace/repo
-docker restart kirocrew
+# Joined containers keep a dead namespace if its owner is recreated: recreate kirocrew too (state is in the volume).
+[ -z "$${NETNEW:-}" ] || docker rm -f kirocrew >/dev/null 2>&1 || true
+SPEC=$(echo "${image}|${cf_domain}|v2" | sha256sum | cut -c1-16)
+if [ "$(docker inspect -f '{{index .Config.Labels "kirazy.spec"}}' kirocrew 2>/dev/null)" != "$SPEC" ]; then
+  docker rm -f kirocrew >/dev/null 2>&1 || true
+  docker run -d --name kirocrew --restart unless-stopped --network container:kirazy-net --label kirazy.spec=$SPEC \
+    -v kirocrew-home:/home/kirocrew -v /opt/kirazy/repo:/workspace/repo -v /opt/kirazy/broker:/opt/kirazy-broker:ro \
+    --security-opt seccomp=/etc/kirocrew-seccomp.json --security-opt apparmor=unconfined \
+    -e KIROCREW_TELEMETRY_DISABLED=1 -e KIROCREW_CORS_ORIGINS=https://${cf_domain} -e KIROCREW_BIND=127.0.0.1 \
+    kirocrew-node:local >/dev/null
+  # Same unattended tool allowlist as scripts/local-up.sh (local/crew-hooks.json); restart so it takes effect.
+  for i in $(seq 1 30); do
+    docker exec kirocrew kirocrew config set hooks '${hooks_json}' >/dev/null && break
+    sleep 5
+  done
+  docker exec kirocrew git config --global --add safe.directory /workspace/repo
+  docker restart kirocrew >/dev/null
+else
+  docker start kirocrew >/dev/null 2>&1 || true
+fi
 
-# Cognito (OIDC) auth in front of the gateway. Only this container is published (port 80, CloudFront-only via SG).
-docker run -d --name oauth2-proxy --restart unless-stopped --network kc -p 80:4180 \
-  quay.io/oauth2-proxy/oauth2-proxy:v7.7.1 \
-  --provider=oidc --oidc-issuer-url=${issuer} \
-  --client-id=${client_id} --client-secret="$CLIENT_SECRET" --cookie-secret="$COOKIE_SECRET" \
-  --redirect-url=${redirect_url} --email-domain='*' --cookie-secure=true \
-  --upstream=http://kirocrew:5476 --http-address=0.0.0.0:4180 \
-  --skip-provider-button=true --pass-access-token=false --code-challenge-method=S256
+/opt/kirazy/auth-up.sh
+echo "== boot done $(date -Is)"
+--//--

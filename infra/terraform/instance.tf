@@ -18,6 +18,32 @@ resource "aws_ssm_parameter" "cookie_secret" {
   type  = "SecureString"
   value = random_password.cookie.result
 }
+# Shared secret CloudFront adds as a custom origin header; nginx on the instance 403s anything without it.
+resource "random_password" "origin" {
+  length  = 40
+  special = false
+}
+resource "aws_ssm_parameter" "origin_secret" {
+  name  = "/${var.name}/auth/origin_secret"
+  type  = "SecureString"
+  value = random_password.origin.result
+}
+# Key nginx adds on /_crew/ only; the crew-login broker refuses requests without it.
+resource "random_password" "broker" {
+  length  = 40
+  special = false
+}
+resource "aws_ssm_parameter" "broker_key" {
+  name  = "/${var.name}/auth/broker_key"
+  type  = "SecureString"
+  value = random_password.broker.result
+}
+# Not secret, but kept out of user_data so changing it is `terraform apply` + `scripts/aws-crew.sh reload`, no reboot.
+resource "aws_ssm_parameter" "allowed_email_domain" {
+  name  = "/${var.name}/auth/allowed_email_domain"
+  type  = "String"
+  value = lower(var.allowed_email_domain)
+}
 
 resource "aws_iam_role" "gw" {
   name_prefix = "${var.name}-gw-"
@@ -35,7 +61,8 @@ resource "aws_iam_role_policy" "params" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{ Effect = "Allow", Action = ["ssm:GetParameter"],
-    Resource = [aws_ssm_parameter.client_secret.arn, aws_ssm_parameter.cookie_secret.arn] }]
+      Resource = [aws_ssm_parameter.client_secret.arn, aws_ssm_parameter.cookie_secret.arn, aws_ssm_parameter.origin_secret.arn,
+    aws_ssm_parameter.broker_key.arn, aws_ssm_parameter.allowed_email_domain.arn] }]
   })
 }
 resource "aws_iam_instance_profile" "gw" {
@@ -50,25 +77,43 @@ resource "aws_instance" "gw" {
   vpc_security_group_ids      = [aws_security_group.gw.id]
   iam_instance_profile        = aws_iam_instance_profile.gw.name
   associate_public_ip_address = true
-  metadata_options { http_tokens = "required" }
+  # Hop limit 1: containers (one NAT hop away) cannot fetch the instance role's credentials from IMDS.
+  metadata_options {
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 1
+  }
   root_block_device {
     volume_size = 30 # free tier EBS: 30 GB
     volume_type = "gp3"
     encrypted   = true
   }
-  user_data_replace_on_change = true
+  # false: a user_data change stops/starts the instance (same EBS volume, same EIP) and the per-boot script re-applies
+  # it, instead of replacing the instance and losing the Kiro login / workspace.
+  user_data_replace_on_change = false
+  # Embedded files are gzip+base64 to stay under EC2's 16 KB user_data limit (gzipping the whole user_data via
+  # user_data_base64 works too, but the AWS provider then shows a perpetual user_data diff).
   user_data = templatefile("${path.module}/user_data.sh.tftpl", {
-    region       = var.region
-    image        = var.kirocrew_image
-    issuer       = "https://cognito-idp.${var.region}.amazonaws.com/${aws_cognito_user_pool.this.id}"
-    client_id    = aws_cognito_user_pool_client.proxy.id
-    redirect_url = "https://${aws_cloudfront_distribution.this.domain_name}/oauth2/callback"
-    secret_param = aws_ssm_parameter.client_secret.name
-    cookie_param = aws_ssm_parameter.cookie_secret.name
-    cf_domain    = aws_cloudfront_distribution.this.domain_name
-    swap_gb      = var.swap_gb
+    image       = var.kirocrew_image
+    cf_domain   = aws_cloudfront_distribution.this.domain_name
+    swap_gb     = var.swap_gb
+    pause_image = var.pause_image
+    broker_b64  = base64gzip(file("${path.module}/files/crew-broker.py"))
+    auth_up_b64 = base64gzip(templatefile("${path.module}/files/auth-up.sh.tftpl", {
+      region       = var.region
+      issuer       = "https://cognito-idp.${var.region}.amazonaws.com/${aws_cognito_user_pool.this.id}"
+      client_id    = aws_cognito_user_pool_client.proxy.id
+      redirect_url = "https://${aws_cloudfront_distribution.this.domain_name}/oauth2/callback"
+      secret_param = aws_ssm_parameter.client_secret.name
+      cookie_param = aws_ssm_parameter.cookie_secret.name
+      origin_param = aws_ssm_parameter.origin_secret.name
+      broker_param = aws_ssm_parameter.broker_key.name
+      domain_param = aws_ssm_parameter.allowed_email_domain.name
+      crew_ttl     = var.crew_session_ttl
+      oauth2_image = var.oauth2_proxy_image
+      nginx_image  = var.nginx_image
+    }))
     # Shared with local runs: derived image (Node under /usr) and the Task Runner tool allowlist.
-    dockerfile_b64 = filebase64("${path.module}/../../local/Dockerfile")
+    dockerfile_b64 = base64gzip(file("${path.module}/../../local/Dockerfile"))
     hooks_json     = jsonencode(jsondecode(file("${path.module}/../../local/crew-hooks.json")))
   })
   tags = { Name = "${var.name}-gw" }

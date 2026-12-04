@@ -3,7 +3,7 @@
   "Statement": [
     { "Sid": "Ec2Describe", "Effect": "Allow", "Action": ["ec2:Describe*","ec2:GetManagedPrefixListEntries","ec2:GetEbsEncryptionByDefault"], "Resource": "*" },
     { "Sid": "Ec2Manage", "Effect": "Allow",
-      "Action": ["ec2:RunInstances","ec2:TerminateInstances","ec2:ModifyInstanceAttribute","ec2:ModifyInstanceMetadataOptions","ec2:CreateTags","ec2:DeleteTags",
+      "Action": ["ec2:RunInstances","ec2:TerminateInstances","ec2:StopInstances","ec2:StartInstances","ec2:ModifyInstanceAttribute","ec2:ModifyInstanceMetadataOptions","ec2:CreateTags","ec2:DeleteTags",
                  "ec2:CreateSecurityGroup","ec2:DeleteSecurityGroup","ec2:AuthorizeSecurityGroupIngress","ec2:AuthorizeSecurityGroupEgress",
                  "ec2:RevokeSecurityGroupIngress","ec2:RevokeSecurityGroupEgress",
                  "ec2:AllocateAddress","ec2:ReleaseAddress","ec2:AssociateAddress","ec2:DisassociateAddress","ec2:CreateVolume","ec2:DeleteVolume"],

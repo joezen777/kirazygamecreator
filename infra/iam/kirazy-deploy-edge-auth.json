@@ -10,8 +10,18 @@
       "Action": ["cognito-idp:CreateUserPool","cognito-idp:DeleteUserPool","cognito-idp:DescribeUserPool","cognito-idp:UpdateUserPool","cognito-idp:GetUserPoolMfaConfig","cognito-idp:SetUserPoolMfaConfig",
                  "cognito-idp:CreateUserPoolDomain","cognito-idp:DeleteUserPoolDomain","cognito-idp:DescribeUserPoolDomain",
                  "cognito-idp:CreateUserPoolClient","cognito-idp:DeleteUserPoolClient","cognito-idp:DescribeUserPoolClient","cognito-idp:UpdateUserPoolClient",
-                 "cognito-idp:AdminCreateUser","cognito-idp:AdminDeleteUser","cognito-idp:AdminGetUser","cognito-idp:AdminUpdateUserAttributes",
+                 "cognito-idp:CreateGroup","cognito-idp:DeleteGroup","cognito-idp:GetGroup","cognito-idp:UpdateGroup",
                  "cognito-idp:ListUserPools","cognito-idp:ListUserPoolClients","cognito-idp:TagResource","cognito-idp:UntagResource","cognito-idp:ListTagsForResource"],
-      "Resource": "*" }
+      "Resource": "*" },
+    { "Sid": "PreSignUpLambda", "Effect": "Allow",
+      "Action": ["lambda:CreateFunction","lambda:DeleteFunction","lambda:GetFunction","lambda:GetFunctionConfiguration","lambda:GetFunctionCodeSigningConfig",
+                 "lambda:UpdateFunctionCode","lambda:UpdateFunctionConfiguration","lambda:ListVersionsByFunction",
+                 "lambda:AddPermission","lambda:RemovePermission","lambda:GetPolicy","lambda:TagResource","lambda:UntagResource","lambda:ListTags"],
+      "Resource": "arn:aws:lambda:*:<ACCOUNT>:function:kirazy-*" },
+    { "Sid": "PreSignUpLogGroup", "Effect": "Allow",
+      "Action": ["logs:CreateLogGroup","logs:DeleteLogGroup","logs:PutRetentionPolicy","logs:DeleteRetentionPolicy",
+                 "logs:TagResource","logs:UntagResource","logs:ListTagsForResource","logs:TagLogGroup","logs:ListTagsLogGroup"],
+      "Resource": "arn:aws:logs:*:<ACCOUNT>:log-group:/aws/lambda/kirazy-*" },
+    { "Sid": "DescribeLogGroups", "Effect": "Allow", "Action": ["logs:DescribeLogGroups"], "Resource": "arn:aws:logs:*:<ACCOUNT>:log-group:*" }
   ]
 }

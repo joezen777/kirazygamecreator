@@ -74,4 +74,4 @@ else
   echo; echo "Set these GitHub repo variables (Settings > Secrets and variables > Actions > Variables) — do NOT commit them:"
   echo "  AWS_ROLE_ARN=$ROLE_ARN"; echo "  TF_STATE_BUCKET=$BUCKET"; echo "  AWS_REGION=$REGION"   # values contain the account id: paste into GitHub only
 fi
-echo "Also set TF_USERS_JSON (e.g. {\"you@example.com\":\"Name\"}) and create a GitHub environment named 'aws' with required reviewers."
+echo "Also set repo variable ALLOWED_EMAIL_DOMAIN (e.g. example.com) and create a GitHub environment named 'aws' with required reviewers."

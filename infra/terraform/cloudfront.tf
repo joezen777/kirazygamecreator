@@ -9,6 +9,12 @@ resource "aws_cloudfront_distribution" "this" {
   origin {
     origin_id   = "gw"
     domain_name = aws_eip.gw.public_dns
+    # Origin-verify secret: the SG admits every CloudFront distribution (any AWS customer's), so nginx on the
+    # instance also requires this header. CloudFront->EC2 is still plain HTTP (see docs/auth-proxy.md, residual risks).
+    custom_header {
+      name  = "X-Origin-Verify"
+      value = random_password.origin.result
+    }
     custom_origin_config {
       http_port                = 80
       https_port               = 443

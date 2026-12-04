@@ -2,9 +2,12 @@
 # Operate the AWS Kiro Crew instance over SSM (no SSH, no open ports).
 #   scripts/aws-crew.sh shell        interactive root-capable shell (SSM Session Manager)
 #   scripts/aws-crew.sh login        one-time interactive `kiro-cli login` inside the kirocrew container
-#   scripts/aws-crew.sh token [ttl]  mint a dashboard link (default 2h), rewritten to the CloudFront URL
+#   scripts/aws-crew.sh token [ttl]  mint a dashboard link by hand (normally not needed: Cognito login -> /_crew/login)
 #   scripts/aws-crew.sh push         copy the crew workspace (.kiro/, game-spec/TASK.md at git HEAD) to the instance
 #   scripts/aws-crew.sh status       containers, memory/swap, kirocrew doctor
+#   scripts/aws-crew.sh reload       re-run the auth layer (/opt/kirazy/auth-up.sh) after changing allowed_email_domain
+#   scripts/aws-crew.sh crew-logout  revoke every Crew dashboard session (users re-enter via Cognito + broker)
+#   scripts/aws-crew.sh auth-logs    recent broker / oauth2-proxy / nginx logs (contain user emails: don't paste them)
 # Env: AWS_PROFILE (default opensearchdev), AWS_REGION (default us-east-1), INSTANCE_ID / CREW_URL (default: terraform outputs).
 # shell/login/token need the Session Manager plugin: brew install --cask session-manager-plugin
 set -euo pipefail
@@ -58,5 +61,19 @@ docker exec kirocrew kirocrew doctor 2>&1 | tail -25
 docker exec kirocrew node --version
 EOF
     ;;
-  *) sed -n '2,9p' "$0"; exit 2 ;;
+  reload) run <<'EOF'
+/opt/kirazy/auth-up.sh 2>&1 | tail -8
+EOF
+    ;;
+  crew-logout) run <<'EOF'
+docker exec kirocrew kirocrew logout 2>&1 | tail -3
+EOF
+    ;;
+  auth-logs) run <<'EOF'
+journalctl -u kirazy-broker --no-pager -n 20 -o cat
+docker logs --tail 20 oauth2-proxy 2>&1
+docker logs --tail 20 nginx 2>&1
+EOF
+    ;;
+  *) sed -n '2,12p' "$0"; exit 2 ;;
 esac

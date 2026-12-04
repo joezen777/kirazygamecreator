@@ -18,7 +18,9 @@ concurrency: terraform
 env:
   TF_IN_AUTOMATION: "1"
   TF_VAR_region: ${{ vars.AWS_REGION }}
-  TF_VAR_users: ${{ vars.TF_USERS_JSON }}   # JSON map {"email":"Name"}, kept in repo variables, not in git
+  # Only verified @<domain> addresses may sign up / sign in. Repo variable (not committed), e.g. example.com.
+  # Users themselves are never in Terraform (no emails in state or CI logs); see scripts/crew-users.sh.
+  TF_VAR_allowed_email_domain: ${{ vars.ALLOWED_EMAIL_DOMAIN }}
 jobs:
   terraform:
     runs-on: ubuntu-latest
@@ -41,6 +43,8 @@ jobs:
           -backend-config="region=${{ vars.AWS_REGION }}"
           -backend-config="use_lockfile=true"
       - run: terraform validate
+      - name: require ALLOWED_EMAIL_DOMAIN
+        run: test -n "$TF_VAR_allowed_email_domain" || { echo "Set the ALLOWED_EMAIL_DOMAIN repo variable"; exit 1; }
       - name: plan
         if: inputs.action != 'destroy'
         run: terraform plan -input=false -out=tfplan

@@ -1,0 +1,139 @@
+#!/bin/bash
+# Auth layer for the Kiro Crew gateway. Idempotent; run at every boot by user_data and by `scripts/aws-crew.sh reload`.
+#   CloudFront --(X-Origin-Verify)--> :80 kirazy-net (pause; owns the network namespace)
+#     nginx :8080         origin-secret check, no-query access log, WebSocket upgrade, X-Forwarded-Proto=https
+#     oauth2-proxy :4180  Cognito OIDC, --email-domain, verified email only, 8h cookie with 30m refresh
+#       -> 127.0.0.1:5476 kirocrew gateway (KIROCREW_BIND=127.0.0.1; loopback peer => Secure cookie)
+#       -> 127.0.0.1:8099 crew-broker (/_crew/login, runs inside kirocrew via kirazy-broker.service)
+# Secrets come from SSM into root-only files under /etc/kirazy; none is put on a command line, env var or log.
+set -euo pipefail
+umask 077
+P() { aws ssm get-parameter --region ${region} --with-decryption --name "$1" --query Parameter.Value --output text; }
+DOMAIN=$(P ${domain_param})
+install -d -m 700 /etc/kirazy
+
+# oauth2-proxy: secrets in a config file readable only by its nonroot uid (65532).
+{ echo "client_secret = \"$(P ${secret_param})\""; echo "cookie_secret = \"$(P ${cookie_param})\""; } > /etc/kirazy/oauth2-proxy.cfg
+chown 65532:65532 /etc/kirazy/oauth2-proxy.cfg && chmod 400 /etc/kirazy/oauth2-proxy.cfg
+P ${broker_param} > /etc/kirazy/broker.key
+printf 'ALLOWED_EMAIL_DOMAIN=%s\nCREW_TOKEN_TTL=%s\n' "$DOMAIN" "${crew_ttl}" > /etc/kirazy/broker.env
+
+ORIGIN=$(P ${origin_param})
+printf 'X-Origin-Verify: %s\n' "$ORIGIN" > /etc/kirazy/origin.hdr   # for the local health check (curl -H @file)
+# Shared proxy headers. Written into each location: nginx drops http-level proxy_set_header in any location
+# that sets its own.
+HDRS=$(cat <<'H'
+      proxy_pass http://127.0.0.1:4180;
+      proxy_set_header Host $host;
+      proxy_set_header Upgrade $http_upgrade;
+      proxy_set_header Connection $connection_upgrade;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto https;
+      proxy_set_header X-Forwarded-Host $host;
+      proxy_set_header X-Real-IP $remote_addr;
+      proxy_set_header X-Origin-Verify "";
+      proxy_set_header X-Forwarded-Email "";
+      proxy_set_header X-Forwarded-User "";
+      proxy_set_header X-Forwarded-Groups "";
+      proxy_set_header X-Forwarded-Preferred-Username "";
+      proxy_set_header X-Auth-Request-Email "";
+      proxy_set_header X-Auth-Request-User "";
+      proxy_set_header X-Internal-Secret "";
+      proxy_set_header X-Local-Secret "";
+      proxy_set_header X-Session-Key "";
+H
+)
+cat > /etc/kirazy/nginx.conf <<NGINX
+worker_processes 1;
+error_log /dev/stderr warn;
+pid /tmp/nginx.pid;
+events { worker_connections 512; }
+http {
+  server_tokens off;
+  absolute_redirect off;   # relative Location: (nginx would build http://<host>:8080/...)
+  # No query strings (?token= links, ?code=) and no cookies in the access log.
+  log_format kirazy '\$http_x_forwarded_for [\$time_iso8601] "\$request_method \$uri" \$status \$body_bytes_sent \$request_time';
+  access_log /dev/stdout kirazy;
+  map \$http_upgrade \$connection_upgrade { default upgrade; '' close; }
+  # Top-level visit without a Crew session cookie -> crew-login broker (after Cognito, via oauth2-proxy).
+  map "\$uri|\$cookie_mc_token_5476|\$arg_token" \$crew_need_login { "/||" 1; default 0; }
+  client_max_body_size 50m;
+  # oauth2-proxy's Cognito session is split over ~8 KB of cookies (_oauth2_proxy_0/_1): room for them both ways.
+  large_client_header_buffers 8 32k;
+  proxy_buffer_size 32k;
+  proxy_buffers 8 32k;
+  proxy_busy_buffers_size 64k;
+  proxy_http_version 1.1;
+  proxy_read_timeout 3600s;
+  proxy_send_timeout 3600s;
+  proxy_buffering off;
+  proxy_request_buffering off;
+  proxy_redirect http://\$host/ https://\$host/;
+  server {
+    listen 8080 default_server;
+    # Only CloudFront knows this value (custom origin header); direct hits on the EIP get 403.
+    if (\$http_x_origin_verify != "$ORIGIN") { return 403; }
+    if (\$crew_need_login) { return 302 /_crew/login; }
+    location /_crew/ {
+$HDRS
+      proxy_set_header X-Kirazy-Broker "$(cat /etc/kirazy/broker.key)";
+    }
+    location / {
+$HDRS
+      proxy_set_header X-Kirazy-Broker "";
+    }
+  }
+}
+NGINX
+chmod 400 /etc/kirazy/nginx.conf
+unset ORIGIN
+
+# Containers that join the pause container's namespace must restart if it is recreated.
+docker rm -f nginx oauth2-proxy >/dev/null 2>&1 || true
+docker run -d --name oauth2-proxy --restart unless-stopped --network container:kirazy-net \
+  -v /etc/kirazy/oauth2-proxy.cfg:/etc/oauth2-proxy.cfg:ro \
+  ${oauth2_image} --config=/etc/oauth2-proxy.cfg \
+  --provider=oidc --oidc-issuer-url=${issuer} --client-id=${client_id} --redirect-url=${redirect_url} \
+  --scope="openid email profile" --code-challenge-method=S256 --skip-provider-button=true \
+  --email-domain="$DOMAIN" --insecure-oidc-allow-unverified-email=false \
+  --cookie-secure=true --cookie-samesite=lax --cookie-httponly=true --cookie-expire=8h --cookie-refresh=30m \
+  --http-address=127.0.0.1:4180 --reverse-proxy=true \
+  --upstream=http://127.0.0.1:5476/ --upstream=http://127.0.0.1:8099/_crew/ \
+  --pass-access-token=false --pass-user-headers=true --proxy-websockets=true \
+  --request-logging=false --auth-logging=true --silence-ping-logging=true >/dev/null
+docker run -d --name nginx --restart unless-stopped --network container:kirazy-net \
+  -v /etc/kirazy/nginx.conf:/etc/nginx/nginx.conf:ro --memory 64m ${nginx_image} >/dev/null
+
+# Broker: long-running `docker exec` into kirocrew; key on stdin (never in argv/env/disk inside the container).
+cat > /opt/kirazy/broker-run.sh <<'RUN'
+#!/bin/bash
+set -euo pipefail
+for i in $(seq 1 60); do docker exec kirocrew true 2>/dev/null && break; sleep 5; done
+docker exec kirocrew python3 /opt/kirazy-broker/crew-broker.py --stop || true
+exec docker exec -i -e ALLOWED_EMAIL_DOMAIN -e CREW_TOKEN_TTL kirocrew python3 -u /opt/kirazy-broker/crew-broker.py < /etc/kirazy/broker.key
+RUN
+chmod 700 /opt/kirazy/broker-run.sh
+cat > /etc/systemd/system/kirazy-broker.service <<'UNIT'
+[Unit]
+Description=Kiro Crew login broker (inside the kirocrew container)
+After=docker.service
+Requires=docker.service
+[Service]
+EnvironmentFile=/etc/kirazy/broker.env
+ExecStart=/opt/kirazy/broker-run.sh
+ExecStopPost=-/usr/bin/docker exec kirocrew python3 /opt/kirazy-broker/crew-broker.py --stop
+Restart=always
+RestartSec=5
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable kirazy-broker.service >/dev/null 2>&1
+systemctl restart kirazy-broker.service
+
+for i in $(seq 1 30); do
+  code=$(curl -s -o /dev/null -w '%%{http_code}' -H @/etc/kirazy/origin.hdr http://127.0.0.1/ping || true)
+  [ "$code" = 200 ] && break; sleep 2
+done
+echo "auth layer: domain=$DOMAIN ping=$code direct-without-origin-header=$(curl -s -o /dev/null -w '%%{http_code}' http://127.0.0.1/ping)"
+docker ps --format '{{.Names}}\t{{.Status}}'
