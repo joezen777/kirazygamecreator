@@ -121,3 +121,19 @@ resource "aws_instance" "gw" {
   # wipe the Kiro login / workspace) on the next apply. Upgrade deliberately: terraform apply -replace=aws_instance.gw
   lifecycle { ignore_changes = [ami] }
 }
+
+# AI services for the Crew host: full access to Bedrock, Nova Act and AgentCore (user-requested, 2026-12-04).
+# NOT free tier when used (model/agent usage is billed). Scope is service-wide on purpose; tighten later.
+resource "aws_iam_role_policy" "ai_services" {
+  name = "ai-services-full"
+  role = aws_iam_role.gw.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Sid      = "BedrockNovaActAgentCoreFull"
+      Effect   = "Allow"
+      Action   = ["bedrock:*", "nova-act:*", "bedrock-agentcore:*"]
+      Resource = "*"
+    }]
+  })
+}
