@@ -20,7 +20,7 @@ Not included: <1-3 bullets>
 How we'll prove it works: <AC count> checks, e.g. <2 examples>
 Assumptions I made: <bullets, each changeable>
 Cost/time so far: <tokens or credits>, <minutes>
-Reply: Approve / Change <what> / Stop
+Reply: Approve (also starts the build) / Change <what> / Stop
 ```
 
 Status updates: only at stage changes or when blocked. Format: `Stage <n>/8 <name>: <one line>. Next: <one line>.`
