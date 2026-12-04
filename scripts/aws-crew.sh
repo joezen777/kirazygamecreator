@@ -5,6 +5,7 @@
 #   scripts/aws-crew.sh token [ttl]  mint a dashboard link by hand (normally not needed: Cognito login -> /_crew/login)
 #   scripts/aws-crew.sh push         copy the crew workspace (.kiro/, game-spec/TASK.md at git HEAD) to the instance
 #   scripts/aws-crew.sh deploy-key [repo]  per-repo GitHub deploy key in the container (default categorysolitaire); prints the PUBLIC key only
+#   scripts/aws-crew.sh mcp          install pinned MCP servers (AWS docs, Terraform) from local/crew-mcp.json and probe them
 #   scripts/aws-crew.sh personas     create dashboard personas (crew-<role>) linked to the role files (run after push)
 #   scripts/aws-crew.sh status       containers, memory/swap, kirocrew doctor
 #   scripts/aws-crew.sh reload       re-run the auth layer (/opt/kirazy/auth-up.sh) after changing allowed_email_domain
@@ -72,6 +73,15 @@ for h in \$(ls ~/.ssh/deploy_*.pub | sed "s#.*/deploy_##; s#\\.pub##"); do
   printf "Host github.com-%s\n  HostName github.com\n  User git\n  IdentityFile ~/.ssh/deploy_%s\n  IdentitiesOnly yes\n  StrictHostKeyChecking yes\n" \$h \$h
 done > ~/.ssh/config
 chmod 600 ~/.ssh/config ~/.ssh/known_hosts; echo "PUBLIC KEY (\$R):"; cat \$K.pub; ssh-keygen -lf \$K.pub'
+EOF
+    ;;
+  mcp)
+    # Install the pinned MCP servers from local/crew-mcp.json into the container's ~/.kiro/crew/mcp.json, then probe them.
+    b64=$(base64 < local/crew-mcp.json | tr -d '\n')
+    run <<EOF
+echo '$b64' | base64 -d | docker exec -i kirocrew sh -c 'cat > ~/.kiro/crew/mcp.json'
+docker exec kirocrew sh -c 'chmod 600 ~/.kiro/crew/mcp.json; cat ~/.kiro/crew/mcp.json | head -3'
+docker exec kirocrew kirocrew doctor 2>&1 | grep -i -A12 -E '^MCP|mcp server|probe' | head -30
 EOF
     ;;
   personas)
