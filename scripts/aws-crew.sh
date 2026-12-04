@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Operate the AWS Kiro Crew instance over SSM (no SSH, no open ports).
 #   scripts/aws-crew.sh shell        interactive root-capable shell (SSM Session Manager)
-#   scripts/aws-crew.sh login        one-time interactive `kiro-cli login` inside the kirocrew container
+#   scripts/aws-crew.sh login        one-time interactive `kiro-cli login --use-device-flow` inside the kirocrew container
 #   scripts/aws-crew.sh token [ttl]  mint a dashboard link by hand (normally not needed: Cognito login -> /_crew/login)
 #   scripts/aws-crew.sh push         copy the crew workspace (.kiro/, game-spec/TASK.md at git HEAD) to the instance
 #   scripts/aws-crew.sh status       containers, memory/swap, kirocrew doctor
@@ -31,7 +31,7 @@ interactive() { aws ssm start-session --target "$ID" --document-name AWS-StartIn
 
 case "${1:-}" in
   shell) aws ssm start-session --target "$ID" ;;
-  login) interactive "sudo docker exec -it kirocrew kiro-cli login" ;;
+  login) interactive "sudo docker exec -it kirocrew kiro-cli login --use-device-flow" ;;
   token)
     url="${CREW_URL:-$(tf url)}"
     interactive "sudo docker exec kirocrew kirocrew token --ttl ${2:-2h}" | sed -E "s#https?://(localhost|127\.0\.0\.1|0\.0\.0\.0):5476#$url#g" ;;
