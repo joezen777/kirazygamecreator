@@ -13,7 +13,7 @@ https://github.com/joezen777/categorysolitaire.
 Purpose: compare multi-agent autonomous coding against the other methods in categorysolitaire (vibe, steering, spec-driven) on **token usage, speed, and accuracy**. Record metrics as you go.
 
 ## Constraints
-- AWS **free tier services only**. Check any new service against the free tier before adding it, and note it in the PR/commit.
+- AWS cost policy (updated 2026-12-04 by the user): spend on the `opensearchdev` account is NOT a concern (instance size, Bedrock/Nova Act/AgentCore usage are all fine there). Charges on the `categorysolitaire` account DO matter: keep anything that runs or is deployed on that account free-tier-light and don't add paid services to it without asking. Still note new paid services in the commit.
 - **NEVER commit secrets, AWS account numbers, or email addresses** (anyone's, including the user's) — not in code, docs, tfvars, state, logs, commit messages, or examples. This covers access keys, tokens, passwords, client secrets, ARNs/IDs containing a 12-digit account number, and real emails.
   - Use env vars, GitHub Actions secrets/variables, or SSM Parameter Store. Terraform state, `*.tfvars` (except `example.tfvars`) and `.env` stay untracked.
   - Placeholders only: `you@example.com`, `123456789012`.
