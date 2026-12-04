@@ -5,7 +5,7 @@ Runs a **Kiro Crew** multi-agent setup that builds the first version of
 (tokens, speed, accuracy) with the vibe / steering / spec-driven results in that repo.
 
 - **Local:** Colima + Docker on macOS (`scripts/local-up.sh`).
-- **AWS:** Terraform + GitHub Actions, free-tier only, Cognito username/password sign-in (`infra/terraform`).
+- **AWS:** Terraform + GitHub Actions, free-tier only, Cognito self-sign-up limited to the company email domain, straight into the Crew dashboard (`infra/terraform`, [docs/auth-proxy.md](docs/auth-proxy.md)).
 
 ## Layout
 | Path | Purpose |
