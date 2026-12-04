@@ -66,6 +66,10 @@ resource "aws_instance" "gw" {
     secret_param = aws_ssm_parameter.client_secret.name
     cookie_param = aws_ssm_parameter.cookie_secret.name
     cf_domain    = aws_cloudfront_distribution.this.domain_name
+    swap_gb      = var.swap_gb
+    # Shared with local runs: derived image (Node under /usr) and the Task Runner tool allowlist.
+    dockerfile_b64 = filebase64("${path.module}/../../local/Dockerfile")
+    hooks_json     = jsonencode(jsondecode(file("${path.module}/../../local/crew-hooks.json")))
   })
   tags = { Name = "${var.name}-gw" }
 }

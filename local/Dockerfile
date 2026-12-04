@@ -1,5 +1,6 @@
 # Kiro Crew + Node.js 24 in /usr (Crew only auto-approves program names found in trusted system dirs, not /usr/local)
-FROM ghcr.io/kirodotdev/kirocrew:stable
+ARG BASE=ghcr.io/kirodotdev/kirocrew:stable
+FROM ${BASE}
 USER root
 ARG NODE_VERSION=24.11.1
 RUN apt-get update && apt-get install -y --no-install-recommends curl xz-utils ca-certificates \

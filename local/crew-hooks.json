@@ -1,0 +1,1 @@
+{"auto_approve_tools":["Write File","Read File","Edit File","List Directory","Search Files","Find Files","Grep","Glob","cd *","ls *","cat *","npm *","npx *","node *","git *","mkdir *","cp *","mv *","curl -s* http://127.0.0.1*","pwd","echo *","sed *","test *"]}
