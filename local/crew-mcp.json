@@ -27,7 +27,10 @@
         "awslabs.amazon-bedrock-agentcore-mcp-server@0.2.2"
       ],
       "env": {
-        "FASTMCP_LOG_LEVEL": "ERROR"
+        "FASTMCP_LOG_LEVEL": "ERROR",
+        "AWS_REGION": "us-east-1",
+        "AWS_ACCESS_KEY_ID": "secret://CATEGORYSOLITAIRE_AWS_ACCOUNT_ID",
+        "AWS_SECRET_ACCESS_KEY": "secret://CATEGORY_SOLITAIRE_AWS_ACCOUNT_SECRET"
       }
     },
     "strands-agents": {
