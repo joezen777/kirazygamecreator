@@ -23,11 +23,25 @@ Request path: browser → CloudFront → oauth2-proxy (Cognito OIDC) → kirocre
 ```bash
 cd infra/terraform
 printf 'terraform {\n  backend "local" {}\n}\n' > backend_override.tf   # gitignored
-terraform init -reconfigure && terraform apply -var aws_profile=PROFILE -var 'users={"you@example.com"="Name"}'
+terraform init -reconfigure && terraform apply -var aws_profile=PROFILE          # users={} by default; add users separately
 # ... test ...
 terraform destroy -var aws_profile=PROFILE     # always tear down when done
 ```
-Then sign Kiro in once: `aws ssm start-session --target <instance_id>` → `sudo docker exec -it kirocrew kiro-cli login`.
+
+## Operating the instance (`scripts/aws-crew.sh`, all over SSM)
+The bootstrap builds `local/Dockerfile` on the instance (Node 24 under `/usr`) and applies the same Task Runner
+allowlist as local runs (`local/crew-hooks.json`, shared with `scripts/local-up.sh`). Nothing beyond that is auto-approved.
+```bash
+brew install --cask session-manager-plugin   # once, for shell/login/token
+scripts/aws-crew.sh push      # copy .kiro/ + game-spec/TASK.md (git HEAD) to /workspace/repo, git-init it, install agents
+scripts/aws-crew.sh login     # one-time interactive Kiro sign-in (= sudo docker exec -it kirocrew kiro-cli login)
+scripts/aws-crew.sh token 2h  # dashboard link on the CloudFront URL (sign in to Cognito first)
+scripts/aws-crew.sh status    # containers, free -m, docker stats, kirocrew doctor
+scripts/aws-crew.sh shell     # plain SSM shell
+```
+Workspace delivery: the GitHub remote isn't pushed yet, so `push` sends a ~15 KB tarball inline in an SSM Run Command
+(no S3 bucket, no extra IAM). The token is minted over an interactive session, not Run Command, so it isn't stored in
+SSM command history. Pull results back with `scripts/aws-crew.sh shell` + `git -C /opt/kirazy/repo log` (or a git bundle).
 
 ## Verified (2026-12-03)
 Apply (16 resources, ~9 min, CloudFront is the slow part), `/ping` 200, `/` → 302 to Cognito hosted UI, containers healthy,
