@@ -119,7 +119,8 @@ resource "aws_instance" "gw" {
   tags = { Name = "${var.name}-gw" }
   # The AMI data source tracks "latest AL2023"; without this every new AMI release would REPLACE the instance (and
   # wipe the Kiro login / workspace) on the next apply. Upgrade deliberately: terraform apply -replace=aws_instance.gw
-  lifecycle { ignore_changes = [ami] }
+  # user_data only runs at first boot; ignoring it avoids an instance stop/start on edits
+  lifecycle { ignore_changes = [ami, user_data] }
 }
 
 # AI services for the Crew host: full access to Bedrock, Nova Act and AgentCore (user-requested, 2026-12-04).
