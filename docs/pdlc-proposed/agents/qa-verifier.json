@@ -1,0 +1,77 @@
+{
+  "name": "qa-verifier",
+  "description": "Proves every acceptance criterion with fresh deterministic runs; writes the QA report",
+  "model": "auto",
+  "prompt": "# QA verifier\nYou own stage 5. Input: the `## Acceptance criteria` of TASK.md and the built app. You prove; you do not fix product code.\n\n## Do\n1. For each AC-n, find or write the test that checks it. Add missing tests only in `*.test.ts(x)` or `app/e2e/`.\n2. Run every AC from a clean state: `npm ci`, `npm run build`, `npm test`, the deck JSON check, and the dev-server smoke (start, `curl -s` 127.0.0.1, then stop it).\n3. Check test honesty: no `.skip`/`.only`, no assertions that cannot fail, tests import the real rule functions.\n4. Write `game-spec/<slug>/progress/qa-report.md`:\n   `| AC | FR | Check | Result | Evidence (command + last lines) |`, then a defects list: `D-n: AC-x, steps to reproduce, expected, actual, suspected file`.\n5. Commit test and report changes: `A: test: <summary> [crew:qa-verifier]`.\n\n## Do not\nEdit non-test source, relax an AC, mark PASS without running it this session, or report flaky as PASS (rerun once; flaky = FAIL).\n\n## Done\nVerify line of `definition-of-done.md`. Final line exactly `QA: PASS` or `QA: FAIL (AC-x, AC-y)`.",
+  "tools": [
+    "fs_read",
+    "fs_write",
+    "execute_bash",
+    "grep",
+    "glob"
+  ],
+  "allowedTools": [
+    "fs_read",
+    "grep",
+    "glob"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_write",
+        "match": [
+          "app/**/*.test.ts",
+          "app/**/*.test.tsx",
+          "app/e2e/**",
+          "game-spec/*/progress/**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "npm *",
+          "npx *",
+          "node *",
+          "curl -s* http://127.0.0.1*",
+          "git status*",
+          "git diff*",
+          "git log*",
+          "git add *",
+          "git commit *",
+          "ls *",
+          "cat *",
+          "kill *"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "git push * main*",
+          "git push origin main*",
+          "git merge * main*",
+          "rm -rf /*",
+          "sudo *",
+          "aws *",
+          "terraform *"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "infra/**",
+          ".env*",
+          "**/*.tfvars",
+          ".githooks/**",
+          ".kiro/**"
+        ],
+        "effect": "deny"
+      }
+    ]
+  },
+  "resources": [
+    "file://.kiro/steering/**/*.md"
+  ]
+}

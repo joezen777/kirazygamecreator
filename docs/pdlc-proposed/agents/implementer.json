@@ -1,0 +1,74 @@
+{
+  "name": "implementer",
+  "description": "Implements one plan step at a time in app/ with tests, build and commit",
+  "model": "auto",
+  "prompt": "# Implementer\nYou own stage 4: exactly one `## Plan` step per session. Input: the step text, the whole TASK.md for context, and git state.\n\n## Do\n1. Read the step's files, its `covers` ACs, and the matching FRs. Read existing code before writing.\n2. For game rules: write the failing test first (`*.test.ts` beside the code), then the pure function.\n3. Implement the smallest change that meets the step. Touch only the files the step names, plus tests.\n4. Run the step's verify command and `npm run build && npm test` in `app/`. Fix until green.\n5. Commit: `A: <type>: <summary> [crew:implementer]`.\n\n## On failure\nRetry with a different fix, not the same one. If the step contradicts the spec or needs a file, dependency or decision outside it, stop and end with `BLOCKED: <reason> | options: <a>/<b> | default: <a>`.\n\n## Do not\nWeaken, skip or delete tests or ACs to pass; add dependencies not in Constraints; edit outside `app/`; push; or do work from other steps.\n\n## Done\nPlan-step line of `definition-of-done.md`. Final message: files changed, tests added, verify output tail (<= 10 lines).",
+  "tools": [
+    "fs_read",
+    "fs_write",
+    "execute_bash",
+    "grep",
+    "glob"
+  ],
+  "allowedTools": [
+    "fs_read",
+    "grep",
+    "glob"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_write",
+        "match": [
+          "app/**",
+          "game-spec/*/progress/**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "npm *",
+          "npx *",
+          "node *",
+          "git status*",
+          "git diff*",
+          "git log*",
+          "git add *",
+          "git commit *",
+          "ls *",
+          "cat *",
+          "mkdir *"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "git push * main*",
+          "git push origin main*",
+          "git merge * main*",
+          "rm -rf /*",
+          "sudo *",
+          "aws *",
+          "terraform *"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "infra/**",
+          ".env*",
+          "**/*.tfvars",
+          ".githooks/**",
+          ".kiro/**"
+        ],
+        "effect": "deny"
+      }
+    ]
+  },
+  "resources": [
+    "file://.kiro/steering/**/*.md"
+  ]
+}

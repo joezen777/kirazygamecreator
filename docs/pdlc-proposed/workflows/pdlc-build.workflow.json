@@ -1,0 +1,48 @@
+{
+  "name": "pdlc-build",
+  "description": "UNVALIDATED proposal (no recipe validator was available). Runs stages 3-7 with the proposed roles on an already G1-approved TASK.md. Intake (stages 1-2) stays interactive with product-owner.",
+  "inputs": { "spec": "file" },
+  "modelId": "auto",
+  "steps": [
+    {
+      "type": "step",
+      "id": "plan",
+      "agent": "architect",
+      "prompt": "Design and plan {{spec}}. End with PLAN: READY or BLOCKED.",
+      "artifacts": { "spec": "{{spec}}" }
+    },
+    {
+      "type": "repeat",
+      "id": "build-verify",
+      "maxIterations": 3,
+      "onMaxIterations": "pause",
+      "stopCondition": { "containsText": "QA: PASS" },
+      "steps": [
+        {
+          "type": "step",
+          "id": "build",
+          "agent": "implementer",
+          "prompt": "Implement every pending step of ## Plan in {{artifacts.spec}} in order, one commit per step. If a qa-report lists defects, fix those first."
+        },
+        {
+          "type": "step",
+          "id": "verify",
+          "agent": "qa-verifier",
+          "prompt": "Verify every acceptance criterion in {{artifacts.spec}}. End with QA: PASS or QA: FAIL (...)."
+        }
+      ]
+    },
+    {
+      "type": "step",
+      "id": "review",
+      "agent": "reviewer",
+      "prompt": "Review git diff main...HEAD against {{artifacts.spec}}. End with REVIEW: APPROVE or REVIEW: REQUEST_CHANGES."
+    },
+    {
+      "type": "step",
+      "id": "release",
+      "agent": "ops-keeper",
+      "prompt": "Review verdict: {{review.output}}. If APPROVE and QA passed, call send_message with severity warning asking the human to approve the release, wait, then open the PR and record metrics. Otherwise report what blocks release."
+    }
+  ]
+}
