@@ -91,3 +91,10 @@ The only gap was the missing OIDC provider. The permission policy needed no chan
 - Consider auto-discovering branches by pattern (e.g. `*.vibe`, `*.spec`, `*.steering`) and adding `push: branches: ['**.vibe', ...]` if true per-branch auto-deploy is wanted. Amplify branch TTL and storage are small but not free beyond the free tier (build minutes are not used, since deploys are manual zips).
 - The CLI user has `AdministratorAccess` with a long-lived key. Rotate it regularly or move it to IAM Identity Center. Consider enabling MFA on root and avoiding root for day-to-day work (root deleted the provider).
 - Delete the expired, unused `brainymap.com` certificate when convenient (unrelated to this repo).
+
+## Addendum 2026-12-04: Kiro Crew branch subdomain
+- `scripts/deploy-amplify-board.mjs` on `main` (commit 93e443e, `[skip ci]`) now lists `origin/kirocrew.auto.spec` -> `kirocrew-auto-spec-solitaire.cardbrdbx.com`.
+- New config flags: `buildDir` (build in `app/`, dist at `app/dist`) and `optional` (a missing ref, missing `app/package.json` or failed build is skipped with a warning instead of aborting the whole deploy and dashboard).
+- No one-time AWS setup was needed: the workflow's `ensureBranch` + `ensureDomainAssociation` create the Amplify branch and sub-domain, DNS is in the same account, and the 13 existing subdomains prove the certificate path works.
+- To deploy: once `kirocrew.auto.spec` has an `app/` that builds, run GitHub Actions > "Deploy Amplify Board" > Run workflow on `main` (all other branches rebuild too). A push to the crew branch does NOT trigger it.
+- Rollback: `git revert 93e443e` on main.
