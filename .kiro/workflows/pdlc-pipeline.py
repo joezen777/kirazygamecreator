@@ -10,6 +10,9 @@ Launch (any dashboard chat, after `scripts/aws-crew.sh workflow` or the local se
   /workflow pdlc-pipeline build <slug>                           # build an already-approved spec
   /workflow pdlc-pipeline play <slug> <url>                      # QA any installed version by URL
   Target another repo/spec/branch with tokens: repo=<abs path> task=<path/TASK.md> branch=<name>
+  Defaults: repo = ~/workplace/categorysolitaire; task = the one spec whose path mentions <slug> (else the
+  only spec); branch = the repo's current branch (never main). approve/build run a read-only preflight and
+  stop with paste-ready commands if the repo/spec is missing, ambiguous, or (build) not yet approved.
 Args (dashboard run form / API `args`): url, out (harness output dir), port, max_steps, max_seconds.
 The QA harness always runs from latest categorysolitaire origin/main in ~/workplace/qa-harness.
 Gates: G1 = only a human `approve` launch (or the PO chat) records approval; BLOCKED ends the
@@ -35,7 +38,7 @@ META = {
 }
 
 HOME = "/home/kirocrew/workplace"
-REPO = HOME + "/kirazy-pipeline"
+REPO = HOME + "/categorysolitaire"  # default target: the user's clone; the scratch repo ~/workplace/kirazy-pipeline is only used via repo=
 WT = HOME + "/kirazy-pipeline-wt"
 HARNESS = HOME + "/qa-harness"
 MAX_FIX_ROUNDS = 3
@@ -93,6 +96,51 @@ PLAY_SCHEMA = {
     },
     "required": ["status", "summary"],
 }
+
+
+PREFLIGHT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "repo_ok": {"type": "boolean"},
+        "git_branch": {"type": "string"},
+        "specs": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"path": {"type": "string"}, "g1_approved": {"type": "boolean"}},
+                "required": ["path", "g1_approved"],
+            },
+        },
+    },
+    "required": ["repo_ok", "specs"],
+}
+
+
+def pick_task(slug, specs):
+    """Choose a spec when the caller did not name one: the one whose path mentions the slug,
+    else the only spec there is. Returns the spec dict or None (ambiguous / none)."""
+    norm = slug.replace("-", "")
+    named = [x for x in specs if norm in x["path"].replace("-", "").lower()]
+    if len(named) == 1:
+        return named[0]
+    if len(specs) == 1:
+        return specs[0]
+    return None
+
+
+def needs_input(reason, repo, slug, branch, specs):
+    """Fail fast, before any agent does real work, with commands the user can paste."""
+    cmds = [
+        "/workflow pdlc-pipeline approve " + slug + " repo=" + repo + " task=" + x["path"] + " branch=" + branch
+        for x in specs
+    ]
+    return {
+        "status": "USAGE",
+        "stage": "preflight",
+        "reason": reason,
+        "run_one_of": cmds
+        or ["No TASK.md found in " + repo + ". Create one: `/workflow pdlc-pipeline spec " + slug + " <request>`"],
+    }
 
 
 def parse_args(raw):
@@ -203,6 +251,8 @@ async def workflow(ctx):
     visual = design + "/visual/"
     progress = spec_dir + "/progress"
     branch = str(args.get("branch") or ("pipeline/" + slug))
+    explicit_task = bool(args.get("task"))
+    explicit_branch = bool(args.get("branch"))
     impl_dir = WT + "/" + slug + "-impl"
     qa_dir = WT + "/" + slug + "-qa"
     artifacts = {"repo": repo, "task": task, "branch": branch}
@@ -244,6 +294,49 @@ async def workflow(ctx):
             "next": "Review " + repo + "/" + task + ". Approve with `/workflow pdlc-pipeline "
             "approve " + slug + "`, or ask crew-product-owner for changes.",
         }
+
+    # Preflight (approve/build): resolve repo, spec and branch BEFORE any real work, so a wrong
+    # path or an unapproved spec fails in one cheap read-only step with a paste-ready command.
+    if mode in ("approve", "build"):
+        ctx.phase("Spec")
+        pf = await ctx.agent(
+            "Read-only preflight, change nothing. Your cwd is the repo root. Report: (1) repo_ok = true. "
+            "(2) git_branch = the branch name in .git/HEAD (the part after refs/heads/; empty if detached). "
+            "(3) specs = every TASK.md exactly one directory below game-spec/ or experiments/ "
+            "(for example game-spec/foo/TASK.md or experiments/bar/TASK.md), PLUS `" + task + "` if it "
+            "exists; for each give its path relative to the repo root and g1_approved = whether the file "
+            "contains a line starting with `- G1 spec: approved`. Reply only with the JSON.",
+            agent="reviewer", label="preflight", cwd=repo, schema=PREFLIGHT_SCHEMA, effort="low",
+        )
+        if not pf or not pf.get("repo_ok"):
+            return {
+                "status": "USAGE", "stage": "preflight",
+                "reason": "cannot open repo " + repo + ". Pass repo=<absolute path of the clone>.",
+            }
+        specs = [x for x in (pf.get("specs") or []) if isinstance(x, dict) and x.get("path")]
+        found = [x for x in specs if x["path"] == task]
+        if not explicit_branch:
+            cur = str(pf.get("git_branch") or "")
+            if cur and cur not in ("main", "master"):
+                branch = cur  # work where the user already is, never silently on main
+        if not found:
+            if explicit_task:
+                return needs_input("spec not found: " + task + " in " + repo, repo, slug, branch, specs)
+            picked = pick_task(slug, specs)
+            if not picked:
+                return needs_input("no unique spec for slug `" + slug + "` in " + repo, repo, slug, branch, specs)
+            found = [picked]
+            task = picked["path"]
+            spec_dir = task.rsplit("/", 1)[0] if "/" in task else "."
+            design = spec_dir + "/design"
+            arch = design + "/architecture.md"
+            visual = design + "/visual/"
+            progress = spec_dir + "/progress"
+        if mode == "build" and not found[0].get("g1_approved"):
+            return needs_input("spec " + task + " has no `- G1 spec: approved` line yet; approve it first",
+                               repo, slug, branch, found)
+        artifacts = {"repo": repo, "task": task, "branch": branch}
+        ctx.log("Resolved target: repo=" + repo + " task=" + task + " branch=" + branch)
 
     if mode == "approve":
         ctx.phase("Spec")
