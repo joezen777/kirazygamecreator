@@ -58,3 +58,5 @@ Purpose: compare multi-agent autonomous coding against the other methods in cate
 - `aws sts get-caller-identity` output contains the account id and the user's email in the ARN; always pipe through a mask (or `>/dev/null`) instead of printing.
 - Local Mac lacks `session-manager-plugin` by default (`brew install --cask session-manager-plugin`); Run Command works without it, interactive sessions don't.
 - Product-owner role adopted (`.kiro/agents/product-owner.json`). Its support docs live in `.kiro/pdlc/` (NOT `.kiro/steering/`) so build sessions don't pay their token cost; keep the benchmark's always-loaded steering unchanged unless deliberately testing it.
+- In zsh, `P="--profile x"; aws $P ...` passes one arg ("Unknown options"); use `AWS_PROFILE=x` inside `bash -c`.
+- Deleting the GitHub OIDC identity provider silently breaks every OIDC deploy role (trust still references its ARN). Re-creating it with the same URL restores the same ARN; check `aws iam list-open-id-connect-providers` first when Actions cannot assume a role.
