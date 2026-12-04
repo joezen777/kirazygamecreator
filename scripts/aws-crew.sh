@@ -4,6 +4,7 @@
 #   scripts/aws-crew.sh login        one-time interactive `kiro-cli login --use-device-flow` inside the kirocrew container
 #   scripts/aws-crew.sh token [ttl]  mint a dashboard link by hand (normally not needed: Cognito login -> /_crew/login)
 #   scripts/aws-crew.sh push         copy the crew workspace (.kiro/, game-spec/TASK.md at git HEAD) to the instance
+#   scripts/aws-crew.sh personas     create dashboard personas (crew-<role>) linked to the role files (run after push)
 #   scripts/aws-crew.sh status       containers, memory/swap, kirocrew doctor
 #   scripts/aws-crew.sh reload       re-run the auth layer (/opt/kirazy/auth-up.sh) after changing allowed_email_domain
 #   scripts/aws-crew.sh crew-logout  revoke every Crew dashboard session (users re-enter via Cognito + broker)
@@ -37,7 +38,7 @@ case "${1:-}" in
     interactive "sudo docker exec kirocrew kirocrew token --ttl ${2:-2h}" | sed -E "s#https?://(localhost|127\.0\.0\.1|0\.0\.0\.0):5476#$url#g" ;;
   push)
     # Small (~15 KB) tarball inline in the SSM command; agents/steering/spec only, from committed HEAD.
-    b64=$(git archive --format=tar.gz HEAD .kiro game-spec/TASK.md | base64 | tr -d '\n')
+    b64=$(git archive --format=tar.gz HEAD .kiro game-spec/TASK.md game-spec/TASK.template.md | base64 | tr -d '\n')
     run <<EOF
 set -euo pipefail
 R=/opt/kirazy/repo
@@ -50,6 +51,13 @@ G="docker exec -w /workspace/repo kirocrew git -c user.name=kirocrew -c user.ema
 \$G add -A && { \$G diff --cached --quiet || \$G commit -qm "sync crew workspace from $(git rev-parse --short HEAD)"; }
 docker exec kirocrew sh -c 'mkdir -p ~/.kiro/agents ~/.kiro/crew/agents && cp /workspace/repo/.kiro/agents/*.json ~/.kiro/agents/ && cp /workspace/repo/.kiro/agents/*.json ~/.kiro/crew/agents/'
 \$G log --oneline -3 && ls \$R \$R/.kiro/agents
+EOF
+    ;;
+  personas)
+    # Create one dashboard persona (crew agent) per role, linked to its role file. Idempotent. Run `push` first.
+    b64=$(base64 < scripts/crew-personas.sh | tr -d '\n')
+    run <<EOF
+echo '$b64' | base64 -d | docker exec -i kirocrew bash -s
 EOF
     ;;
   status)
