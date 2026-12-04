@@ -23,6 +23,7 @@ Purpose: compare multi-agent autonomous coding against the other methods in cate
 ## AWS profiles
 - `opensearchdev`: the ONLY profile for the Kiro Crew instance/infra in this repo and for any AI/model needs.
 - `categorysolitaire`: only for updating the account that hosts the solitaire.cardbrdbx.com app. Never use it for Kiro Crew infra or AI; never deploy this repo's Terraform to it. Confirm with the user before changing anything there.
+- 2026-12-04: the user allowed MCP servers that genuinely need AWS credentials to use the Kiro Crew secrets `CATEGORYSOLITAIRE_AWS_ACCOUNT_ID` (access key id) and `CATEGORY_SOLITAIRE_AWS_ACCOUNT_SECRET` (note the different spelling). None need them yet, so they are NOT wired. Prefer a separate least-privilege IAM user for MCP tools over these keys (they appear to be long-lived admin-level keys for the production-hosting account). Never print their values.
 - Don't print the caller identity (it contains an email/account number).
 
 ## Commit standards
