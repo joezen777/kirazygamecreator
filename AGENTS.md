@@ -20,6 +20,11 @@ Purpose: compare multi-agent autonomous coding against the other methods in cate
   - Enforced by `.githooks/pre-commit` (runs `scripts/check-secrets.sh`). Enable with `git config core.hooksPath .githooks`. Never bypass with `--no-verify`.
   - If something leaks: stop, tell the user, rotate the secret, and scrub history before pushing.
 
+## AWS profiles
+- `opensearchdev`: the ONLY profile for the Kiro Crew instance/infra in this repo and for any AI/model needs.
+- `categorysolitaire`: only for updating the account that hosts the solitaire.cardbrdbx.com app. Never use it for Kiro Crew infra or AI; never deploy this repo's Terraform to it. Confirm with the user before changing anything there.
+- Don't print the caller identity (it contains an email/account number).
+
 ## Commit standards
 - Commit after **each completed task**.
 - Format: `<L>: <type>: <summary> [~<N>k tokens]`
@@ -52,3 +57,4 @@ Purpose: compare multi-agent autonomous coding against the other methods in cate
 - Repo content reaches the instance via `scripts/aws-crew.sh push` (tarball inline in SSM Run Command, from git HEAD — commit first). Whole-repo archives (~500 KB, images) are too big for inline; push only `.kiro/` + `game-spec/TASK.md`.
 - `aws sts get-caller-identity` output contains the account id and the user's email in the ARN; always pipe through a mask (or `>/dev/null`) instead of printing.
 - Local Mac lacks `session-manager-plugin` by default (`brew install --cask session-manager-plugin`); Run Command works without it, interactive sessions don't.
+- Product-owner role adopted (`.kiro/agents/product-owner.json`). Its support docs live in `.kiro/pdlc/` (NOT `.kiro/steering/`) so build sessions don't pay their token cost; keep the benchmark's always-loaded steering unchanged unless deliberately testing it.
