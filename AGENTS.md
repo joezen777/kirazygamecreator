@@ -68,3 +68,4 @@ Purpose: compare multi-agent autonomous coding against the other methods in cate
 - oauth2-proxy + Cognito sessions are ~8 KB of split cookies: nginx in front needs `large_client_header_buffers`/`proxy_buffer_size` 32k, and `absolute_redirect off` behind CloudFront.
 - This AWS account auto-tags resources with `CreatorName` (an email): provider `ignore_tags` keeps it out of plans/CI logs. Mask `terraform plan` output anyway.
 - Self-sign-up domain gating: reject in a pre-sign-up Lambda but never auto-verify; the emailed code is the proof of inbox ownership.
+- `aws_instance.ami` comes from the "latest AL2023" SSM parameter: keep `lifecycle { ignore_changes = [ami] }` or a new AMI release silently plans an instance replacement. Always read the plan for `must be replaced` before applying to the live stack.
