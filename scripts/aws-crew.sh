@@ -4,7 +4,7 @@
 #   scripts/aws-crew.sh login        one-time interactive `kiro-cli login --use-device-flow` inside the kirocrew container
 #   scripts/aws-crew.sh token [ttl]  mint a dashboard link by hand (normally not needed: Cognito login -> /_crew/login)
 #   scripts/aws-crew.sh push         copy the crew workspace (.kiro/, game-spec/TASK.md at git HEAD) to the instance
-#   scripts/aws-crew.sh deploy-key   create a GitHub deploy key in the container; prints the PUBLIC key only
+#   scripts/aws-crew.sh deploy-key [repo]  per-repo GitHub deploy key in the container (default categorysolitaire); prints the PUBLIC key only
 #   scripts/aws-crew.sh personas     create dashboard personas (crew-<role>) linked to the role files (run after push)
 #   scripts/aws-crew.sh status       containers, memory/swap, kirocrew doctor
 #   scripts/aws-crew.sh reload       re-run the auth layer (/opt/kirazy/auth-up.sh) after changing allowed_email_domain
@@ -55,18 +55,23 @@ docker exec kirocrew sh -c 'mkdir -p ~/.kiro/agents ~/.kiro/crew/agents && cp /w
 EOF
     ;;
   deploy-key)
-    # Generate a repo-scoped GitHub deploy key inside the container (idempotent) and print ONLY the public key.
-    # Add it at: GitHub repo > Settings > Deploy keys (tick 'Allow write access' only if the crew must push).
-    run <<'EOF'
+    # Per-repo GitHub deploy key inside the container (GitHub forbids reusing one key across repos). Idempotent.
+    # Usage: scripts/aws-crew.sh deploy-key [repo-name]   (default categorysolitaire; owner is joezen777)
+    # Prints ONLY the public key. Add it at GitHub repo > Settings > Deploy keys, tick 'Allow write access' to let the crew push.
+    # In the container, clone/push with:  git clone git@github.com-<repo>:joezen777/<repo>.git   (host alias maps to that repo's key)
+    repo="${2:-categorysolitaire}"
+    run <<EOF
 set -e
-docker exec -u 0 kirocrew sh -c 'command -v ssh-keygen >/dev/null || (apt-get update -qq && apt-get install -y -qq --no-install-recommends openssh-client >/dev/null)'
+docker exec -u 0 kirocrew sh -c 'command -v ssh-keygen >/dev/null || (DEBIAN_FRONTEND=noninteractive apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends openssh-client >/dev/null 2>&1)'
 docker exec kirocrew bash -c '
-set -e; umask 077; mkdir -p ~/.ssh; K=~/.ssh/deploy_key
-[ -f $K ] || ssh-keygen -q -t ed25519 -N "" -C "kirocrew-deploy-key" -f $K
-# pin github.com host keys from GitHub'"'"'s own published list (not trust-on-first-use)
+set -e; umask 077; mkdir -p ~/.ssh; R=$repo; K=~/.ssh/deploy_\$R
+rm -f ~/.ssh/deploy_key ~/.ssh/deploy_key.pub
+[ -f \$K ] || ssh-keygen -q -t ed25519 -N "" -C "kirocrew-deploy-\$R" -f \$K
 curl -fsS https://api.github.com/meta | python3 -c "import json,sys; [print(\"github.com \"+k) for k in json.load(sys.stdin)[\"ssh_keys\"]]" > ~/.ssh/known_hosts
-printf "Host github.com\n  IdentityFile ~/.ssh/deploy_key\n  IdentitiesOnly yes\n  StrictHostKeyChecking yes\n" > ~/.ssh/config
-chmod 600 ~/.ssh/config ~/.ssh/known_hosts; echo PUBLIC KEY:; cat $K.pub; ssh-keygen -lf $K.pub'
+for h in \$(ls ~/.ssh/deploy_*.pub | sed "s#.*/deploy_##; s#\\.pub##"); do
+  printf "Host github.com-%s\n  HostName github.com\n  User git\n  IdentityFile ~/.ssh/deploy_%s\n  IdentitiesOnly yes\n  StrictHostKeyChecking yes\n" \$h \$h
+done > ~/.ssh/config
+chmod 600 ~/.ssh/config ~/.ssh/known_hosts; echo "PUBLIC KEY (\$R):"; cat \$K.pub; ssh-keygen -lf \$K.pub'
 EOF
     ;;
   personas)
