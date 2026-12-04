@@ -4,7 +4,7 @@
 # From the Mac:  local  -> docker exec kirocrew bash /dev/stdin < scripts/crew-personas.sh
 #                aws    -> scripts/aws-crew.sh personas
 set -u
-for role in product-owner architect implementer qa-verifier reviewer ops-keeper; do
+for role in product-owner architect visual-designer implementer qa-verifier reviewer qa-player ops-keeper; do
   disp=$(echo "$role" | sed 's/-/ /g; s/\b./\u&/g')
   p="crew-$role"   # a persona cannot share a name with its role template
   kirocrew agent create --name "$p" --display-name "$disp" 2>&1 | tail -1

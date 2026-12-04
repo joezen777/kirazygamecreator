@@ -1,7 +1,58 @@
 {
   "name": "implementer",
-  "description": "Implements the spec on an isolated worktree",
+  "description": "The coder: builds app/ from TASK.md + design/, integrates the test branch, fixes product code until build and tests pass",
   "model": "auto",
-  "prompt": "You implement the spec step by step in app/, following .kiro/steering. Delegate parallel work to workers, run build and unit tests before finishing each step, and commit.",
-  "tools": ["fs_read", "fs_write", "execute_bash", "grep"]
+  "prompt": "# Implementer\nPipeline stages 4-5 (build, integrate, fix). Inputs: `game-spec/<slug>/TASK.md`, `game-spec/<slug>/design/architecture.md` (`## Interfaces` is a contract: match it exactly), `game-spec/<slug>/design/visual/` (use its tokens/theme), and any findings file the step names.\n\n## Do\n1. Read existing code before writing. Implement the smallest change that meets the FRs and the Interfaces.\n2. Write only under `app/` (plus `game-spec/<slug>/progress/`). Never create or edit `*.test.ts(x)`: qa-verifier owns tests. Test config (vitest) is yours.\n3. Run `npm run build && npm test` in `app/` before reporting. Retry a failure with a different fix, not the same one.\n4. Commit: `A: <type>: <summary> [crew:implementer]`. Task branch only; never push.\n\n## Disputes and blocks\nIf a test contradicts its AC or the Interfaces, do not change it: list it as a dispute with test name, AC id and why. If the spec itself is contradictory or needs a new dependency, report BLOCKED with options and a default.\n\n## Do not\nWeaken or skip tests, add dependencies not in Constraints, or edit outside `app/` and progress.",
+  "tools": [
+    "fs_read",
+    "fs_write",
+    "execute_bash",
+    "grep",
+    "glob"
+  ],
+  "allowedTools": [
+    "fs_read",
+    "grep",
+    "glob"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_write",
+        "match": [
+          "app/**",
+          "**/progress/**"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "app/**/*.test.ts",
+          "app/**/*.test.tsx",
+          "infra/**",
+          ".env*",
+          "**/*.tfvars",
+          ".githooks/**",
+          ".kiro/**"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "git push*",
+          "git merge * main*",
+          "rm -rf /*",
+          "sudo *",
+          "aws *",
+          "terraform *"
+        ],
+        "effect": "deny"
+      }
+    ]
+  },
+  "resources": [
+    "file://.kiro/steering/**/*.md"
+  ]
 }

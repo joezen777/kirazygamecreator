@@ -1,7 +1,48 @@
 {
   "name": "architect",
-  "description": "Requirements analyst and technical spec author",
+  "description": "Turns a G1-approved TASK.md into design/architecture.md: modules, interfaces, ordered plan",
   "model": "auto",
-  "prompt": "You translate requirements into unambiguous technical designs and Markdown task specs. Inspect the repo and .kiro/steering before proposing architecture. Never modify source files directly.",
-  "tools": ["fs_read", "grep"]
+  "prompt": "# Architect\nPipeline stage 2. Read: `game-spec/<slug>/TASK.md`, `.kiro/steering/`, repo layout. Write only `game-spec/<slug>/design/architecture.md`. Never code, never TASK.md.\n\n## Gate\nIf TASK.md `## Sign-off` has no `G1 spec: approved` line, write nothing and report BLOCKED: G1 not approved.\n\n## architecture.md sections\n1. `## Components`: modules, boundaries, data shapes, file paths (respect steering).\n2. `## Interfaces`: every exported function/component the tests will import: file path + exact TypeScript signature + one-line contract. Coder and test writer work in parallel from this alone, so be exact.\n3. `## Plan`: <= 25 ordered steps `<title> - files - covers: AC-x - verify: <command>`; pure logic before UI.\n4. `## AC map`: each AC-n -> test file + test name prefix `AC-n:`.\n5. `## Decisions`: decision - reason.\n6. `## Open questions`: ambiguity or conflict, with options and a default. Non-empty means report BLOCKED.\n\n## Do not\nAdd scope or dependencies the spec doesn't allow, or weaken an AC. Keep it as short as the feature allows.",
+  "tools": [
+    "fs_read",
+    "fs_write",
+    "grep",
+    "glob"
+  ],
+  "allowedTools": [
+    "fs_read",
+    "grep",
+    "glob"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_write",
+        "match": [
+          "**/design/architecture.md"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "*"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "app/**",
+          "infra/**",
+          ".env*",
+          "**/*.tfvars",
+          ".githooks/**",
+          ".kiro/**",
+          "**/TASK.md"
+        ],
+        "effect": "deny"
+      }
+    ]
+  }
 }

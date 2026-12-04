@@ -7,6 +7,7 @@
 #   scripts/aws-crew.sh deploy-key [repo]  per-repo GitHub deploy key in the container (default categorysolitaire); prints the PUBLIC key only
 #   scripts/aws-crew.sh mcp          install pinned MCP servers (AWS docs, Terraform) from local/crew-mcp.json and probe them
 #   scripts/aws-crew.sh personas     create dashboard personas (crew-<role>) linked to the role files (run after push)
+#   scripts/aws-crew.sh workflow     install the PDLC pipeline + QA harness (categorysolitaire main) + Chromium (after push; no restart)
 #   scripts/aws-crew.sh status       containers, memory/swap, kirocrew doctor
 #   scripts/aws-crew.sh reload       re-run the auth layer (/opt/kirazy/auth-up.sh) after changing allowed_email_domain
 #   scripts/aws-crew.sh crew-logout  revoke every Crew dashboard session (users re-enter via Cognito + broker)
@@ -99,6 +100,20 @@ EOF
 echo '$b64' | base64 -d | docker exec -i kirocrew bash -s
 EOF
     ;;
+  workflow)
+    # PDLC pipeline (docs/pipeline.md): roles, ~/workplace/kirazy-pipeline, ~/workplace/qa-harness, Workflows app,
+    # library entry 'pdlc-pipeline'. Chromium system libs are installed LIVE as root (no container restart);
+    # local/Dockerfile bakes them in on the next rebuild. Never touches ~/workplace/categorysolitaire.
+    b64=$(base64 < scripts/pipeline-setup.sh | tr -d '\n')
+    run <<EOF
+set -e
+echo '$b64' | base64 -d > /tmp/pipeline-setup.sh
+docker exec -i kirocrew bash -s < /tmp/pipeline-setup.sh 2>&1 | tail -14
+docker exec -u 0 -e DEBIAN_FRONTEND=noninteractive kirocrew bash -c 'cd /home/kirocrew/workplace/qa-harness && npx playwright install-deps chromium >/dev/null 2>&1 && echo "chromium system libs ok"'
+docker exec -i kirocrew bash -s check < /tmp/pipeline-setup.sh
+rm -f /tmp/pipeline-setup.sh
+EOF
+    ;;
   status)
     run <<'EOF'
 docker ps --format '{{.Names}}\t{{.Status}}'
@@ -122,5 +137,5 @@ docker logs --tail 20 oauth2-proxy 2>&1
 docker logs --tail 20 nginx 2>&1
 EOF
     ;;
-  *) sed -n '2,12p' "$0"; exit 2 ;;
+  *) sed -n '2,13p' "$0"; exit 2 ;;
 esac

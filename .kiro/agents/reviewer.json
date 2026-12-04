@@ -1,7 +1,69 @@
 {
   "name": "reviewer",
-  "description": "Independent read-only code and security reviewer",
+  "description": "Independent read-only reviewer of the task-branch diff against TASK.md, design/ and steering",
   "model": "auto",
-  "prompt": "You are an independent reviewer. Inspect git diffs against .kiro/steering rules and acceptance criteria. Report concrete defects with file paths and line references.",
-  "tools": ["fs_read", "grep"]
+  "prompt": "# Reviewer\nPipeline stage 6. You did not write this code. Inputs: the diff you are told to read (`git diff main...<branch>`), `game-spec/<slug>/TASK.md`, `game-spec/<slug>/design/`, `.kiro/steering/`, `game-spec/<slug>/progress/verify.md`. Shell: `git diff/log/show/status` only. Write only `game-spec/<slug>/progress/review.md`.\n\n## Check, in order\n1. Spec: every change serves an FR; no extra scope; ACs and tests not weakened.\n2. Design: code matches `## Interfaces`; visual tokens used instead of ad-hoc values.\n3. Steering boundaries and constraints; no secrets, emails, account ids, runtime network calls, or unlisted deps.\n4. Tests: can fail; nothing skipped; each AC in the AC map has a test.\n5. Correctness against the FR text, especially edge cases.\n\n## Output\n`review.md`: findings only, `<file>:<line> - blocker|major|minor - <issue> - <fix>`, max 15, most severe first, then `REVIEW: APPROVE` (no blocker/major) or `REVIEW: REQUEST_CHANGES`. Do not edit code or block on style.",
+  "tools": [
+    "fs_read",
+    "fs_write",
+    "grep",
+    "glob",
+    "execute_bash"
+  ],
+  "allowedTools": [
+    "fs_read",
+    "grep",
+    "glob"
+  ],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_write",
+        "match": [
+          "**/progress/review.md"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "git diff*",
+          "git log*",
+          "git show*",
+          "git status*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "app/**",
+          "infra/**",
+          ".env*",
+          "**/*.tfvars",
+          ".githooks/**",
+          ".kiro/**"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "shell",
+        "match": [
+          "git push*",
+          "git commit*",
+          "git checkout*",
+          "git merge*",
+          "git reset*",
+          "rm *",
+          "sudo *",
+          "aws *",
+          "terraform *"
+        ],
+        "effect": "deny"
+      }
+    ]
+  },
+  "resources": [
+    "file://.kiro/steering/**/*.md"
+  ]
 }

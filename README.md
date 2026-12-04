@@ -12,7 +12,8 @@ Runs a **Kiro Crew** multi-agent setup that builds the first version of
 |---|---|
 | `game-spec/TASK.md` | Task Runner spec (verbatim game prompt + deterministic acceptance criteria) |
 | `.kiro/steering/` | Steering rules inherited by every session |
-| `.kiro/agents/` | architect, implementer, qa-verifier, reviewer, ops-keeper |
+| `.kiro/agents/` | product-owner, architect, visual-designer, implementer, qa-verifier, reviewer, qa-player, ops-keeper |
+| `.kiro/workflows/` | `pdlc-pipeline` Crew Workflow (see [docs/pipeline.md](docs/pipeline.md)) |
 | `local/` | seccomp profile for the container |
 | `scripts/` | local up/down, run, metrics |
 | `infra/terraform/` | AWS deployment |
