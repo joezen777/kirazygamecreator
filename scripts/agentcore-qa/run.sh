@@ -62,7 +62,14 @@ done
 
 OUT="${OUT:-qa-results/agentcore/$RUN_ID}"
 mkdir -p "$OUT"
-aws s3 cp --quiet --recursive "s3://$BUCKET/runs/$RUN_ID/" "$OUT/" 2>&1 | mask || true
+# sync (retried) instead of a silent cp: a long run can outlive a session token, and a partial download must be
+# reported, not hidden. Re-run the printed command to finish a download.
+SYNC=(aws s3 sync --only-show-errors "s3://$BUCKET/runs/$RUN_ID/" "$OUT/")
+for attempt in 1 2 3; do
+  if "${SYNC[@]}" 2>"$WORK/s3err"; then break; fi
+  echo "   download attempt $attempt failed: $(mask < "$WORK/s3err" | tail -1)" >&2; sleep 5
+done
+[ -f "$OUT/harness-run.json" ] || echo "WARNING: download incomplete; finish it with: aws s3 sync s3://<results bucket>/runs/$RUN_ID/ $OUT/" >&2
 python3 - "$WORK/st.json" "$OUT" <<'PY'
 import json, sys, os
 st = json.load(open(sys.argv[1])); out = sys.argv[2]
