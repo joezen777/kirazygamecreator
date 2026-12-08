@@ -1,6 +1,6 @@
 # PDLC pipeline (Kiro Crew Workflow `pdlc-pipeline`)
 
-Product owner -> architect -> visual designer -> coder + test writer (parallel) -> integrate/fix loop -> reviewer -> build -> Nova Act QA player.
+Product owner -> architect -> visual designer -> coder + test writer (parallel) -> integrate/fix loop (build + tests gate the merge) -> reviewer -> merge into the app branch -> Nova Act QA player on the merged branch (report-only).
 Each hop hands over **files**. The workflow script only passes paths and status values between steps (structured `schema=` replies).
 Source: `.kiro/workflows/pdlc-pipeline.py`. Roles: `.kiro/agents/*.json`.
 
@@ -24,16 +24,16 @@ Source: `.kiro/workflows/pdlc-pipeline.py`. Roles: `.kiro/agents/*.json`.
             ▼
  [reviewer] git diff <app>...<work> ─▶ <spec>/progress/review.md   REQUEST_CHANGES ─▶ 1 implementer fix round
             ▼
- [qa-player] npm ci && npm run build, then ONE command: python3 /workspace/repo/scripts/nova-qa/run.py --dist app/dist
-             (hosts dist in-process on 127.0.0.1; Amazon Nova Act plays at iPhone 15 Pro size, instance role auth)
-             ─▶ <spec>/progress/qa-report.md, report.json, screens/, nova-act-logs/, metrics/results.md row
-             BUILD_FAILED ─▶ BLOCKED (not merged); INCOMPLETE is a valid result and does not block
-            ▼
- [qa-player] commits qa-report on <work> (only on feature/ or hotfix/ branches)   (play=skip skips this stage)
-            ▼
  [implementer: merge] commit leftover progress files on <work>, git checkout <app>, git merge --no-ff <work>
             ▼
- MERGED_LOCALLY (not pushed; push/PR and release to a public subdomain = human steps, below)
+ [qa-player] on the MERGED app branch: npm ci && npm run build, then ONE command:
+             python3 /workspace/repo/scripts/nova-qa/run.py --dist app/dist   (play=skip skips this stage)
+             (hosts dist in-process on 127.0.0.1; Amazon Nova Act plays at iPhone 15 Pro size, instance role auth)
+             ─▶ ~/workplace/nova-qa-runs/<slug>/ (qa-report.md, report.json, results.md row, screens/, logs)
+             writes nothing in the repo, commits nothing; REPORT-ONLY: WIN / INCOMPLETE / BUILD_FAILED, or BLOCKED
+             (command refused or never ran) with a paste-ready `retry` in the run summary. Never undoes the merge.
+            ▼
+ MERGED_LOCALLY (+ `play` result; not pushed; push/PR and release to a public subdomain = human steps, below)
 ```
 `<spec>` = the TASK.md's folder (default `game-spec/<slug>`). `<wt>` = `~/workplace/kirazy-pipeline-wt`.
 `<app>` = the app branch (`branch=`, else the repo's current branch, or `<app>` of a current `feature/<app>/<topic>`); main/master stop the run at preflight. `<work>` = `feature/<app>/<slug>` (`type=hotfix` gives `hotfix/<app>/<slug>`).
@@ -93,6 +93,7 @@ server"). The QA stage now runs ONE foreground command. That command hosts `app/
   `harness <version>@<commit>` in every report. A missing or invalid harness is BLOCKED before any AWS call.
 - **Acts:** one orientation act, then one act per legal move, following the harness rules (tap-to-move). After each act
   the runner reads the DOM for the win text, the score, and console errors.
+- **Order (2026-12-08):** in build mode the play runs AFTER the merge and only reports. It used to run before the merge and block it: a refused or never-started `run.py` (exit -1, no output) stopped an approved build at `BLOCKED` with nothing merged, and a local play cannot stand in for the post-deploy QA player, which needs the merge anyway. Build failures are still gated before the merge by integrate (`npm ci && npm run build && npm test`). A post-merge `BUILD_FAILED` comes with an undo hint (`git revert -m 1 <merge sha>` on the app branch).
 - **Outcomes:** WIN / INCOMPLETE / BLOCKED / BUILD_FAILED. Confirmed findings need DOM or console evidence; the agent's
   anomaly notes are *suspected* findings.
 - **Cost:** $4.75 per agent hour. No token counts are returned. The report records acts, steps, agent seconds and the

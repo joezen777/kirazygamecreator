@@ -1,5 +1,6 @@
 """PDLC pipeline: product owner -> architect -> visual designer -> coder + test writer
-(parallel) -> integrate/fix loop -> reviewer -> local deploy -> QA player -> merge into the app branch.
+(parallel) -> integrate/fix loop (build + tests must pass) -> reviewer -> merge into the app branch ->
+QA player on the merged app branch (reported, never blocks or undoes the merge).
 
 Every hop hands over FILES under game-spec/<slug>/, never chat prose; the script only
 passes paths and status values between steps (structured `schema=` replies).
@@ -22,7 +23,10 @@ Args (dashboard run form / API `args`): url, out (QA output dir), max_acts (25),
 type (feature|hotfix), from=build (reuse an existing design/, skip architect + visual designer),
 play=skip (no local QA play; the categorysolitaire QA player still runs after the merge is pushed).
 QA player: Amazon Nova Act (AWS, instance role) via scripts/nova-qa/run.py at iPhone 15 Pro size; it hosts
-app/dist in its own process on 127.0.0.1 (no preview daemon).
+app/dist in its own process on 127.0.0.1 (no preview daemon). In build mode it runs AFTER the merge, on the
+merged app branch, writes only outside the repo (~/workplace/nova-qa-runs/<slug>) and commits nothing. Its
+outcome (WIN/INCOMPLETE/BUILD_FAILED, or BLOCKED when the command is refused or never runs) is reported in
+the run summary with a retry command; the merge stands either way (undo: `git revert -m 1 <merge sha>`).
 Gates: G1 = only a human `approve` launch (or the PO chat) records approval; BLOCKED ends the
 run with a reason; release to a public subdomain is never run here (documented, force_approval).
 Installed into the Crew library by scripts/pipeline-setup.sh. Source of truth: this file
@@ -33,7 +37,7 @@ META = {
     "name": "pdlc-pipeline",
     "description": (
         "Spec -> design -> visual design -> code + unit tests (parallel) -> review -> "
-        "localhost deploy -> QA player -> --no-ff merge of feature/<app>/<slug> into the app branch, "
+        "--no-ff merge of feature/<app>/<slug> into the app branch -> QA player on the merged branch, "
         "with file handoffs under game-spec/<slug>/"
     ),
     "phases": [
@@ -43,8 +47,8 @@ META = {
         {"title": "Build + tests"},
         {"title": "Integrate"},
         {"title": "Review"},
-        {"title": "Deploy + play"},
         {"title": "Merge"},
+        {"title": "Deploy + play"},
     ],
 }
 
@@ -268,13 +272,24 @@ def ok(result):
     return bool(result) and result.get("status") in ("DONE", "PASS")
 
 
-async def play_step(ctx, repo, progress, slug, url, out, max_acts, timeout_s, note):
+def play_out_dir(slug, out):
+    """Post-merge QA output: outside the repo so the merged app branch keeps a clean working tree."""
+    return out or (HOME + "/nova-qa-runs/" + slug)
+
+
+async def play_step(ctx, repo, progress, slug, url, out, max_acts, timeout_s, note, post_merge=False):
     """QA player: Amazon Nova Act (AWS, instance role) plays the game at iPhone 15 Pro size via ONE command,
     scripts/nova-qa/run.py. Empty `url` means: build app/ and let the runner host app/dist INSIDE its own process
     on 127.0.0.1 (no separate preview server: the step's shell tool refuses server daemons).
+    post_merge: the build already merged into the app branch; write only outside the repo, commit nothing.
     """
-    out_dir = out or progress  # runner writes qa-report.md, report.json, screens/, nova-act-logs/ here
-    common = (" --slug " + slug + " --out " + out_dir + " --metrics metrics/results.md --max-acts " + str(max_acts)
+    if post_merge:
+        out_dir = play_out_dir(slug, out)
+        metrics = out_dir + "/results.md"
+    else:
+        out_dir = out or progress  # runner writes qa-report.md, report.json, screens/, nova-act-logs/ here
+        metrics = "metrics/results.md"
+    common = (" --slug " + slug + " --out " + out_dir + " --metrics " + metrics + " --max-acts " + str(max_acts)
               + " --timeout " + str(timeout_s))
     steps = []
     if url:
@@ -285,17 +300,23 @@ async def play_step(ctx, repo, progress, slug, url, out, max_acts, timeout_s, no
         steps.append("From the repo root: `python3 " + NOVA_QA + " --dist app/dist" + common
                      + " --build-exit <rc> --app-commit <branch>@<sha>` (with <rc> non-zero it "
                      "writes BUILD_FAILED without playing). Run it once; never start a preview/dev server yourself.")
+    copy = "" if (post_merge or out_dir == progress) else " Copy it to " + progress + "/qa-report.md."
     steps.append(
-        "Read " + out_dir + "/qa-report.md (the runner already appended the metrics/results.md row; `" + note
-        + "` is context only)." + ("" if out_dir == progress else " Copy it to " + progress + "/qa-report.md.")
+        "Read " + out_dir + "/qa-report.md (the runner already appended the " + metrics + " row; `" + note
+        + "` is context only)." + copy
         + " Reply with outcome (WIN, INCOMPLETE, BLOCKED or "
         "BUILD_FAILED, exactly as the report says), confirmed_findings, runtime_errors, report path. status = DONE "
         "whenever the runner wrote its report (INCOMPLETE and BUILD_FAILED included); BLOCKED only if it could not "
         "run or was refused (quote the refusal; do not rephrase or wrap the command).")
-    steps.append(
-        "If `git branch --show-current` starts with `feature/` or `hotfix/`: `git add " + progress
-        + "/qa-report.md metrics/results.md` and commit as `<tokens>_qa_report_" + slug.replace("-", "_")
-        + " [kind:qa]`. Otherwise (an app branch or main) commit nothing.")
+    if post_merge:
+        steps.append(
+            "Commit nothing and change no tracked file: the work is already merged into the current app branch. "
+            "If `git status --porcelain` shows changes, list them in `summary`; do not commit, stash or revert them.")
+    else:
+        steps.append(
+            "If `git branch --show-current` starts with `feature/` or `hotfix/`: `git add " + progress
+            + "/qa-report.md metrics/results.md` and commit as `<tokens>_qa_report_" + slug.replace("-", "_")
+            + " [kind:qa]`. Otherwise (an app branch or main) commit nothing.")
     numbered = "\n".join([str(i + 1) + ". " + t for i, t in enumerate(steps)])
     return await ctx.agent(
         CONTRACT + "\nPlay the game " + ("at " + url if url else "built from app/") + " with the Nova Act QA player:\n" + numbered,
@@ -568,20 +589,8 @@ async def workflow(ctx):
         if not v or v.get("status") != "PASS":
             return blocked("review-fix", slug, "review fixes did not pass verify", artifacts)
 
-    # 7. Build and play it on the work branch (the Nova Act runner hosts app/dist in-process; no server daemon).
-    play = None
-    if not skip_play:
-        ctx.phase("Deploy + play")
-        play = await play_step(ctx, repo, progress, slug, str(args.get("url") or ""), str(args.get("out") or ""),
-                               max_acts, max_seconds,
-                               "verify rounds=" + str(rounds) + ", review=" + str(rv.get("verdict")))
-        if not ok(play):
-            return blocked("play", slug, (play or {}).get("summary") or "qa player failed", artifacts)
-        artifacts["qa_report"] = progress + "/qa-report.md"
-        if str(play.get("outcome") or "").upper().startswith("BUILD_FAILED"):
-            return blocked("play", slug, "app build failed in the QA stage; not merged", artifacts)
-
-    # 8. Merge the work branch back into the SAME app branch with a merge commit (never main, never push).
+    # 7. Merge the work branch back into the SAME app branch with a merge commit (never main, never push).
+    # Integrate already required `npm ci && npm run build && npm test` to pass, so the build is gated here.
     ctx.phase("Merge")
     left_msg = commit_subject(rv.get("tokens"), slug + " review notes", kind="docs")
     m = await ctx.agent(
@@ -593,11 +602,40 @@ async def workflow(ctx):
         "git diff --cached --quiet || " + G + "commit -qm '" + left_msg + "'\n"
         "git checkout " + app + "\n"
         + G + "merge --no-ff --no-edit " + work + "\n"
-        "git log -1 --format=%s",
+        "git log -1 --format='%h %s'",
         agent="implementer", label="merge", cwd=repo, schema=STEP_SCHEMA, effort="low",
     )
     if not ok(m):
         return blocked("merge", slug, (m or {}).get("reason") or "merge into " + app + " failed", artifacts)
+
+    # 8. QA player on the MERGED app branch. A local play before the merge cannot gate it (the post-deploy QA
+    # player needs the merge, and a refused/unstarted command used to stall the whole run as BLOCKED), so this
+    # step only reports: its outcome, or BLOCKED with a retry command, goes in the summary; the merge stands.
+    play_info = "skipped (play=skip)"
+    if not skip_play:
+        ctx.phase("Deploy + play")
+        url = str(args.get("url") or "")
+        out_dir = play_out_dir(slug, str(args.get("out") or ""))
+        play = await play_step(ctx, repo, progress, slug, url, out_dir, max_acts, max_seconds,
+                               "post-merge; verify rounds=" + str(rounds) + ", review=" + str(rv.get("verdict")),
+                               post_merge=True)
+        retry = ("/workflow pdlc-pipeline play " + slug + " " + url) if url else (
+            "cd " + repo + " && git checkout " + app + " && (cd app && npm ci && npm run build) && python3 "
+            + NOVA_QA + " --dist app/dist --slug " + slug + " --out " + out_dir + " --max-acts " + str(max_acts)
+            + " --timeout " + str(max_seconds))
+        play_info = {"status": (play or {}).get("status") or "BLOCKED",
+                     "outcome": (play or {}).get("outcome"),
+                     "confirmed_findings": (play or {}).get("confirmed_findings"),
+                     "runtime_errors": (play or {}).get("runtime_errors"),
+                     "summary": (play or {}).get("summary") or "qa player step returned nothing",
+                     "report": out_dir + "/qa-report.md"}
+        if not ok(play):
+            play_info["retry"] = retry
+            play_info["note"] = ("QA play did not run (refused or never started); the merge stands. Retry with "
+                                 "`retry`, or push " + app + " and let the categorysolitaire post-deploy QA player run.")
+        elif str(play.get("outcome") or "").upper().startswith("BUILD_FAILED"):
+            play_info["note"] = ("the merged app branch did not build in the QA stage although integrate passed; "
+                                 "check it before pushing (undo: git checkout " + app + " && git revert -m 1 <merge sha>).")
     return {
         "status": "MERGED_LOCALLY",
         "slug": slug,
@@ -606,7 +644,7 @@ async def workflow(ctx):
         "merge": m.get("summary"),
         "verify_rounds": rounds,
         "review": rv.get("verdict"),
-        "play": {k: play.get(k) for k in ("outcome", "confirmed_findings", "runtime_errors")} if play else "skipped",
+        "play": play_info,
         "artifacts": artifacts,
         "next": "Not pushed. Push " + app + " (or open a PR from " + work + " into " + app + ") to run "
         "the categorysolitaire QA player; public deploy is a human step: see docs/pipeline.md (Release).",
