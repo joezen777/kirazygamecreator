@@ -117,7 +117,7 @@ def main():
     check("git checkout -b feature/toy.app/footer-dryrun toy.app" in text["prepare"], "work branch cut from the app branch")
     check("-B feature/toy.app/footer-dryrun-impl " in text["prepare"] and "-B feature/toy.app/footer-dryrun-qa " in text["prepare"],
           "writer worktrees on -impl / -qa")
-    check("core.hooksPath scripts/hooks" in text["prepare"], "prepare enables scripts/hooks/commit-msg when present")
+    check("git show origin/main:scripts/hooks/commit-msg" in text["prepare"] and "--git-common-dir" in text["prepare"], "prepare installs the commit-msg hook from origin/main into the shared hooks dir (app branches have no scripts/)")
     check(text["integrate"].count("merge --no-ff --no-edit") == 2, "integrate: two --no-ff merges")
     check("git checkout toy.app\n" in text["merge"] and "merge --no-ff --no-edit feature/toy.app/footer-dryrun\n" in text["merge"],
           "final --no-ff merge into the app branch")
