@@ -85,8 +85,14 @@ server"). The QA stage now runs ONE foreground command. That command hosts `app/
 `kirazy-qa-player`, model `nova-act-latest`. It authenticates with the EC2 instance role, so no keys are involved.
 - **Device:** iPhone 15 Pro, 393x852 at DPR 3, mobile, touch emulation, iOS Safari user agent. The SDK sets window size and
   UA; CDP emulation on the SDK's page adds DPR, mobile and touch. See `scripts/nova-qa/README.md`.
-- **Acts:** one orientation act, then one act per legal move, following the TASK.md rules (tap-to-move). After each act the
-  runner reads the DOM for "You Win", the score, and console errors.
+- **Harness (game rules) vs runner (platform):** the rules, act prompts, reply schemas, evidence patterns, device,
+  budgets and report format live in categorysolitaire `qa-harness-nova-act/`. That folder is the Nova Act variant of its
+  QA harness; the Playwright harness in `qa/` is a separate, independent variant. This repo keeps only the runner,
+  which owns the AWS account (opensearchdev), the browser and the host. The runner reads the harness from
+  `~/workplace/qa-harness/qa-harness-nova-act` (origin/main clone, refreshed by pipeline-setup) and records
+  `harness <version>@<commit>` in every report. A missing or invalid harness is BLOCKED before any AWS call.
+- **Acts:** one orientation act, then one act per legal move, following the harness rules (tap-to-move). After each act
+  the runner reads the DOM for the win text, the score, and console errors.
 - **Outcomes:** WIN / INCOMPLETE / BLOCKED / BUILD_FAILED. Confirmed findings need DOM or console evidence; the agent's
   anomaly notes are *suspected* findings.
 - **Cost:** $4.75 per agent hour. No token counts are returned. The report records acts, steps, agent seconds and the
