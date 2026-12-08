@@ -9,7 +9,7 @@ Every session loads this. Know your stage; stay in it.
 | 4 | Build (one plan step per session) | implementer | code + tests in `app/`, one commit per step | step DoD |
 | 5 | Verify | qa-verifier | `game-spec/<slug>/progress/qa-report.md` | `QA: PASS` |
 | 6 | Review | reviewer | review verdict in its final message | `REVIEW: APPROVE` |
-| 7 | Release | ops-keeper | PR from task branch, `metrics/results.md` row | **G3: human approves release (`force_approval: true`)** |
+| 7 | Release | ops-keeper | merge of `feature/<app-branch>/<slug>` into the app branch, `metrics/results.md` row | **G3: human approves release (`force_approval: true`)** |
 | 8 | Accept + feedback | product-owner + business user | acceptance note or change request `CR-<n>` | **G4: user accepts** |
 
 Rules
@@ -18,4 +18,4 @@ Rules
 - Blocked? End your final message with `BLOCKED: <reason> | options: <a>/<b> | default: <a>`. Do not guess past a requirement conflict.
 - Only humans pass G1, G3, G4. No role marks a human gate as passed.
 - Changes after G1 are change requests (`CR-<n>` appended to TASK.md), never silent edits.
-- Task branch only; never push or merge `main`. Never print or commit secrets, account ids, or emails.
+- Work on `feature/<app-branch>/<slug>` (or `hotfix/`), merge back into that app branch only; never push, tag, or merge into `main`. Commits: `<tokens>_<description>`. Never print or commit secrets, account ids, or emails.

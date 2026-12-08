@@ -13,21 +13,36 @@ Source: `.kiro/workflows/pdlc-pipeline.py`. Roles: `.kiro/agents/*.json`.
             ▼
  [visual-designer] ─▶ <spec>/design/visual/ (tokens.json, theme.md, layout.md, a11y.md, *.svg)
             ▼
- [implementer: prepare] git: task branch, commit design/, worktrees <wt>/<slug>-impl and <wt>/<slug>-qa
+ [implementer: prepare] git: cut <work> = feature/<app>/<slug> from the app branch, commit spec+design,
+             core.hooksPath scripts/hooks if the target has scripts/hooks/commit-msg,
+             worktrees <wt>/<slug>-impl (branch <work>-impl) and <wt>/<slug>-qa (branch <work>-qa)
             ▼                         ctx.parallel
  [implementer] app/ code (impl wt)  ‖  [qa-verifier] app/**/*.test.ts from AC map only (qa wt)
             ▼
- [implementer: integrate] merge both, npm ci && npm run build && npm test ─▶ <spec>/progress/verify.md
+ [implementer: integrate] git merge --no-ff <work>-impl, then <work>-qa (on <work>), npm ci && npm run build && npm test ─▶ <spec>/progress/verify.md
      FAIL ─▶ [qa-verifier] disputed tests (only if disputes) ─▶ [implementer] fix ─▶ max 3 rounds, then BLOCKED
             ▼
- [reviewer] git diff main...<branch> ─▶ <spec>/progress/review.md   REQUEST_CHANGES ─▶ 1 implementer fix round
+ [reviewer] git diff <app>...<work> ─▶ <spec>/progress/review.md   REQUEST_CHANGES ─▶ 1 implementer fix round
             ▼
  [qa-player] refresh harness to categorysolitaire origin/main, npm run build, vite preview 127.0.0.1:<port>,
              npm run qa:evaluate --observer dom --games 1 ─▶ <spec>/progress/qa-report.md, qa-player/, metrics/results.md row
             ▼
- READY_FOR_RELEASE (release to a public subdomain = manual human step, below)
+ [qa-player] commits qa-report on <work> (only on feature/ or hotfix/ branches)   (play=skip skips this stage)
+            ▼
+ [implementer: merge] commit leftover progress files on <work>, git checkout <app>, git merge --no-ff <work>
+            ▼
+ MERGED_LOCALLY (not pushed; push/PR and release to a public subdomain = human steps, below)
 ```
 `<spec>` = the TASK.md's folder (default `game-spec/<slug>`). `<wt>` = `~/workplace/kirazy-pipeline-wt`.
+`<app>` = the app branch (`branch=`, else the repo's current branch, or `<app>` of a current `feature/<app>/<topic>`); main/master stop the run at preflight. `<work>` = `feature/<app>/<slug>` (`type=hotfix` gives `hotfix/<app>/<slug>`).
+
+## Repo standards (branches, commits, tags)
+Crew agents follow the categorysolitaire AGENTS.md. One block, `.kiro/standards/repo-standards.md`, is the source; `python3 scripts/sync-standards.py` copies it into every role prompt (plus a one-line role limit) and into `STANDARDS`, which starts the workflow's `CONTRACT` (every step). Every role also lists `file://AGENTS.md`, so the target repo's own AGENTS.md is loaded when it exists. `python3 scripts/test-standards.py` (no credits) checks the sync and drives the workflow with a fake ctx to check branch names, `--no-ff` merges and commit subjects.
+- Commits made by steps: `<tokens>_<description>` (the step's own estimate, or `unknown_`). Scripted commits: prepare = sum of the po:g1/architect/visual-designer estimates (`unknown_` with `from=build`), merge = the reviewer's estimate.
+- Merges: git's default `Merge branch 'feature/<app>/<slug>...'` subjects, always `--no-ff`. Never main, never push, never tags.
+- Enforced in code: no main/master target, slug/app-branch/type validation, the exact git commands of prepare/merge. Instructed only: the agents' own commit subjects and token estimates (unless the target repo's commit-msg hook rejects them).
+
+Extra args: `type=hotfix`, `from=build` (reuse an existing design/, skip architect + visual designer), `play=skip` (skip the local QA play; the categorysolitaire QA player still runs after the merge is pushed).
 
 ## Install (no container restart)
 - AWS: `scripts/aws-crew.sh push && scripts/aws-crew.sh personas && scripts/aws-crew.sh workflow`
@@ -58,11 +73,12 @@ Type in any dashboard chat (Crew dashboard → new chat):
 
 **C. QA any installed version only:** `/workflow pdlc-pipeline play <slug> <url>`. The URL can be localhost or a deployed subdomain. Optional `out=<dir>`.
 
-Progress: the sidebar's **Workflows** page (`/workflows`) shows the phase, each agent step with its label (`architect`, `coder`, `unit-tests`, `integrate`, `fix:2`, `review`, `qa-player`), its last tool, and the final JSON result: `READY_FOR_RELEASE` / `BLOCKED` (stage + reason + next) / `AWAITING_G1`. Credits: `kirocrew usage --by session` (steps are `wf:<run>:<n>` sessions).
+Progress: the sidebar's **Workflows** page (`/workflows`) shows the phase, each agent step with its label (`architect`, `coder`, `unit-tests`, `integrate`, `fix:2`, `review`, `qa-player`), its last tool, and the final JSON result: `MERGED_LOCALLY` / `BLOCKED` (stage + reason + next) / `AWAITING_G1`. Credits: `kirocrew usage --by session` (steps are `wf:<run>:<n>` sessions).
 
 ## Gates
 - **G1 spec**: only a human launch with `approve` (or the PO chat on an explicit "approve") records it. The architect refuses unapproved specs.
 - **BLOCKED**: any stage returns BLOCKED and the run ends with a reason and the next command. Fix loop: at most 3 build/test rounds, plus 1 review-fix round.
+- **Push / PR**: never executed here. A human pushes the app branch (or opens a PR from `feature/<app>/<slug>`); the categorysolitaire QA player then runs at 393x852.
 - **Release (G3, force_approval)**: never executed here. To publish `<branch>-solitaire.cardbrdbx.com`, a human adds `{ sourceRef: 'origin/<branch>', deployBranch: '<branch-with-dashes>', label: '…' }` to `config.branches` in categorysolitaire `scripts/deploy-amplify-board.mjs` and pushes to `main` (GitHub Actions deploys). This touches production; do it only by hand.
 
 Kiro Crew 0.14.1 does not wire `ctx.approve` / `ctx.send_message` for workflows. That is why each gate is a run boundary, not an in-run prompt.

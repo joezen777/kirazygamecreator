@@ -51,7 +51,7 @@ printf 'node_modules/\ndist/\n' > \$R/.gitignore
 chown -R \$U \$R
 G="docker exec -w /workspace/repo kirocrew git -c user.name=kirocrew -c user.email=kirocrew@example.invalid"
 [ -d \$R/.git ] || \$G init -q -b main
-\$G add -A && { \$G diff --cached --quiet || \$G commit -qm "sync crew workspace from $(git rev-parse --short HEAD)"; }
+\$G add -A && { \$G diff --cached --quiet || \$G commit -qm "0_sync_crew_workspace_from_$(git rev-parse --short HEAD) [kind:setup]"; }
 docker exec kirocrew sh -c 'mkdir -p ~/.kiro/agents ~/.kiro/crew/agents && cp /workspace/repo/.kiro/agents/*.json ~/.kiro/agents/ && cp /workspace/repo/.kiro/agents/*.json ~/.kiro/crew/agents/'
 \$G log --oneline -3 && ls \$R \$R/.kiro/agents
 EOF

@@ -39,7 +39,7 @@ if [ "$cur" = main ] && [ -z "$(git -C "$P" status --porcelain)" ]; then
   cp "$SRC/game-spec/TASK.template.md" "$P/game-spec/"
   [ -f "$P/metrics/results.md" ] || printf '# Pipeline run metrics\n| date | slug | target | outcome | findings | harness SHA | notes |\n|---|---|---|---|---|---|---|\n' > "$P/metrics/results.md"
   printf 'node_modules/\ndist/\n' > "$P/.gitignore"
-  G "$P" add -A && { G "$P" diff --cached --quiet || G "$P" commit -qm "chore: sync pipeline config"; }
+  G "$P" add -A && { G "$P" diff --cached --quiet || G "$P" commit -qm "0_sync_pipeline_config [kind:setup]"; }
 else
   echo "   skip sync: $P is on '$cur' or dirty (a run may be in progress)"
 fi
