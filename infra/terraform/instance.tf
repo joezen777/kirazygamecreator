@@ -144,6 +144,16 @@ resource "aws_iam_role_policy" "ai_services" {
         Condition = {
           StringEquals = { "iam:PassedToService" = ["bedrock.amazonaws.com", "bedrock-agentcore.amazonaws.com"] }
         }
+      },
+      {
+        # Nova Act service-linked role (user-requested, 2026-12-08); limited to that one service.
+        Sid      = "NovaActServiceLinkedRole"
+        Effect   = "Allow"
+        Action   = ["iam:CreateServiceLinkedRole"]
+        Resource = "arn:aws:iam::*:role/aws-service-role/nova-act.amazonaws.com/*"
+        Condition = {
+          StringEquals = { "iam:AWSServiceName" = "nova-act.amazonaws.com" }
+        }
     }]
   })
 }
