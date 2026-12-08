@@ -117,6 +117,17 @@ server"). The QA stage now runs ONE foreground command. That command hosts `app/
   container). If the step's tool policy refuses the command, the step reports BLOCKED with the refusal; nobody works
   around it.
 
+## QA harness variant: AgentCore Browser (scripts/agentcore-qa/)
+A third QA variant, independent of the pipeline's Nova Act stage. It runs the categorysolitaire Playwright evaluator
+loop (code lists, chooses and judges every move, with rule IDs, and stops on `POLICY_EXHAUSTED`) entirely in AWS:
+- **Runtime:** AgentCore Runtime `kirazy_qa_runtime` hosts the loop.
+- **Browser:** AgentCore Browser plays the live card URL.
+- **Eyes:** a Bedrock vision model (default `qwen.qwen3-vl-235b-a22b`) reads each screenshot.
+
+Game half: categorysolitaire `qa-harness-agentcore-browser/`. Platform half: `scripts/agentcore-qa/` and
+`infra/agentcore-qa/` (its own Terraform stack, opensearchdev only). Usage, infrastructure and cost are in
+`scripts/agentcore-qa/README.md`. Bedrock returns token counts, so these runs record vision tokens per game.
+
 ## Gates
 - **G1 spec**: only a human launch with `approve` (or the PO chat on an explicit "approve") records it. The architect refuses unapproved specs.
 - **BLOCKED**: any stage returns BLOCKED and the run ends with a reason and the next command. Fix loop: at most 3 build/test rounds, plus 1 review-fix round.
