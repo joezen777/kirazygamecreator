@@ -42,9 +42,9 @@ def load_workflow():
 class FakeCtx:
     """Records each agent prompt; answers like a successful run."""
 
-    def __init__(self, args, branch="toy.app", play_outcome="INCOMPLETE"):
+    def __init__(self, args, branch="toy.app", play_outcome="INCOMPLETE", play_status="DONE"):
         self.args, self.now, self.prompts, self.branch = args, "2026-01-01T00:00:00Z", [], branch
-        self.play_outcome = play_outcome
+        self.play_outcome, self.play_status = play_outcome, play_status
 
     def phase(self, _t):
         pass
@@ -64,6 +64,10 @@ class FakeCtx:
         if label in ("integrate",) or label.startswith("fix") or label == "review-fix":
             return {"status": "PASS"}
         if label == "qa-player":
+            if self.play_status is None:
+                return None  # the step produced no structured reply at all
+            if self.play_status == "BLOCKED":
+                return {"status": "BLOCKED", "summary": "run.py exited -1 with no output (refused or never ran)"}
             return {"status": "DONE", "outcome": self.play_outcome, "confirmed_findings": 0, "runtime_errors": 0,
                     "summary": "played"}
         if label == "review":
@@ -72,8 +76,8 @@ class FakeCtx:
         return {"status": "DONE", "summary": "Merge branch 'x'", "tokens": tokens}
 
 
-def run(mod, args, branch="toy.app", play_outcome="INCOMPLETE"):
-    ctx = FakeCtx(args, branch, play_outcome)
+def run(mod, args, branch="toy.app", play_outcome="INCOMPLETE", play_status="DONE"):
+    ctx = FakeCtx(args, branch, play_outcome, play_status)
     result = asyncio.run(mod.workflow(ctx))
     return ctx, result
 
@@ -140,19 +144,35 @@ def main():
     _, r4 = run(mod, {"input": "build footer-dryrun type=wip"})
     check(r4.get("status") == "USAGE", "guard: type=wip -> USAGE")
 
-    # 3b: Nova Act QA player stage (scripts/nova-qa/run.py hosts app/dist in-process; no preview daemon).
+    # 3b: Nova Act QA player stage: AFTER the merge, on the merged app branch, report-only.
+    out5 = "/home/kirocrew/workplace/nova-qa-runs/footer-dryrun"
     ctx5, r5 = run(mod, {"input": "build footer-dryrun repo=/r branch=toy.app"})
     labels5 = [l for l, _ in ctx5.prompts]
     qa = dict(ctx5.prompts).get("qa-player", "")
-    check(r5.get("status") == "MERGED_LOCALLY" and labels5[-2:] == ["qa-player", "merge"]
-          and r5.get("play", {}).get("outcome") == "INCOMPLETE", "build runs qa-player before merge; INCOMPLETE does not block")
+    check(r5.get("status") == "MERGED_LOCALLY" and labels5[-2:] == ["merge", "qa-player"]
+          and r5.get("play", {}).get("outcome") == "INCOMPLETE" and r5.get("play", {}).get("status") == "DONE",
+          "build merges first, then runs qa-player on the merged branch; INCOMPLETE is reported")
     check("python3 /workspace/repo/scripts/nova-qa/run.py --dist app/dist --slug footer-dryrun" in qa
-          and "--max-acts 25 --timeout 900" in qa and "--build-exit <rc>" in qa and "--metrics metrics/results.md" in qa,
-          "play step runs the Nova Act runner on app/dist with default budgets")
+          and "--max-acts 25 --timeout 900" in qa and "--build-exit <rc>" in qa
+          and "--out " + out5 + " " in qa and "--metrics " + out5 + "/results.md" in qa,
+          "post-merge play runs the Nova Act runner on app/dist, writing only outside the repo")
+    check("Commit nothing" in qa and "git add" not in qa and "Copy it to" not in qa,
+          "post-merge play commits nothing and copies nothing into the repo")
     check(not re.search(r"vite preview|npm run dev|http\.server|qa-harness|curl ", qa.replace("never start a preview/dev server", "")),
           "play step starts no server and uses no old harness")
     _, r6 = run(mod, {"input": "build footer-dryrun repo=/r branch=toy.app"}, play_outcome="BUILD_FAILED")
-    check(r6.get("status") == "BLOCKED" and r6.get("stage") == "play", "BUILD_FAILED in the QA stage blocks the merge")
+    check(r6.get("status") == "MERGED_LOCALLY" and "revert -m 1" in r6.get("play", {}).get("note", ""),
+          "BUILD_FAILED after the merge is reported with an undo command, not a stall")
+    for status, what in (("BLOCKED", "refused (exit -1)"), (None, "no reply")):
+        _, rb = run(mod, {"input": "build footer-dryrun repo=/r branch=toy.app"}, play_status=status)
+        pb = rb.get("play", {})
+        check(rb.get("status") == "MERGED_LOCALLY" and pb.get("status") == "BLOCKED"
+              and "run.py --dist app/dist --slug footer-dryrun --out " + out5 in pb.get("retry", "")
+              and "git checkout toy.app" in pb.get("retry", ""),
+              "qa-player " + what + " after the merge: MERGED_LOCALLY + BLOCKED play with a retry command")
+    _, ru = run(mod, {"input": "build footer-dryrun repo=/r branch=toy.app url=https://example.com/"}, play_status="BLOCKED")
+    check(ru.get("play", {}).get("retry") == "/workflow pdlc-pipeline play footer-dryrun https://example.com/",
+          "BLOCKED play with url= retries via play mode")
     ctx7, r7 = run(mod, {"input": "play footer-dryrun https://example.com/ repo=/r max_acts=5 max_seconds=300"})
     qa7 = dict(ctx7.prompts).get("qa-player", "")
     check(r7.get("status") == "PLAYED" and "--url https://example.com/ --slug footer-dryrun" in qa7
