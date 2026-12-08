@@ -50,6 +50,11 @@ echo "== QA harness $H (separate checkout of origin/main; the user's categorysol
 [ -d "$H/.git" ] || git clone -q "$HARNESS_URL" "$H"
 git -C "$H" fetch -q origin main && git -C "$H" checkout -q -f origin/main
 echo "   harness at $(git -C "$H" rev-parse --short HEAD)"
+if [ -f "$H/qa-harness-nova-act/harness.json" ]; then
+  echo "   Nova Act harness $(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["harness_version"])' "$H/qa-harness-nova-act/harness.json") (qa-harness-nova-act/)"
+else
+  echo "   WARNING: no qa-harness-nova-act/ on categorysolitaire main yet: Nova Act QA plays will report BLOCKED"
+fi
 ( cd "$H" && { [ -d node_modules/playwright ] || npm ci --no-audit --no-fund --loglevel=error; } \
   && npx playwright install chromium 2>&1 | tail -1 )
 

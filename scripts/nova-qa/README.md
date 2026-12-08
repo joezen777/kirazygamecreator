@@ -31,16 +31,48 @@ python3 scripts/nova-qa/test_run.py   # no-cost tests (no AWS, no browser)
   | `SMOKE_OK` / `SMOKE_FAIL` | `--smoke` result | 0 / 3 |
   | hard timeout | runner stopped 120 s past `--timeout` | 6 |
 
-- **Play loop:**
-  1. One orientation act (`act_get` + JSON schema).
-  2. Then one act per move. Each act gets the TASK.md rules, a preference order (foundation, then title into an empty slot,
-     then tableau, then draw/recycle) and the last 3 moves. It reports `{moved, move, won, anomaly}`.
-  3. After every act the runner reads the DOM: "You Win" text, the score, and console/page errors.
+- **Play loop** (prompts, schemas and counts come from the harness, see below):
+  1. One orientation act (`prompts/orient.txt`, `act_get` + `schemas/orient.schema.json`).
+  2. Then one act per move (`prompts/move.txt`): the rules, a preference order and the last
+     `evidence.recent_moves` moves. It replies in the shape of `schemas/move.schema.json` (`{moved, move, won, anomaly}`).
+  3. After every act the runner reads the DOM: the `win_text_regex`, the `score_regex` and console/page errors.
 
 - **Findings:**
   - *Confirmed* findings come from DOM or console evidence only.
   - The agent's `anomaly` notes are *suspected* findings. Each one cites its act id and screenshot.
-  - The runner stops after 3 failed acts in a row.
+  - The runner stops after `budgets.stop_after_failed_acts` failed acts in a row (3).
+
+## Harness: the game half lives in categorysolitaire
+This runner is the **platform** half of the Nova Act QA variant: AWS account, browser, device emulation, in-process host,
+report writer. Everything about the game is the **harness**: the
+[`qa-harness-nova-act/`](https://github.com/joezen777/categorysolitaire/tree/main/qa-harness-nova-act) folder in
+categorysolitaire, next to (and independent of) that repo's Playwright harness in `qa/`.
+
+| Harness file | Runner use |
+|---|---|
+| `harness.json` | `format_version` (this runner reads `1`; anything else is BLOCKED), `harness_version`, device, default budgets (CLI flags override), evidence regexes, metrics columns |
+| `prompts/rules.txt`, `orient.txt`, `move.txt` | Act prompts. Whitespace is collapsed. `{{rules}}` and `{{recent_moves}}` are filled in; any other placeholder is refused |
+| `schemas/*.schema.json` | `act_get` reply schemas |
+| `report/report.schema.json` | The `report.json` shape this runner writes (it adds a `harness` block: version, format, commit, path) |
+
+- **Where it is read from:** `--harness DIR`, else `$NOVA_QA_HARNESS`, else `~/workplace/qa-harness/qa-harness-nova-act`.
+  The last is the clean `origin/main` clone that `scripts/pipeline-setup.sh` refreshes. It is never read from an app branch.
+- **Missing or invalid harness:** outcome BLOCKED (`harness: <reason>`, exit 3), before any AWS call. BUILD_FAILED still
+  wins when the app build failed.
+- **Comparability:** every report, `qa-report.md` and metrics row names `harness <version>@<commit>`. Compare runs only at
+  an equal harness version.
+- **Changing the rules or prompts:** edit them in categorysolitaire on `feature/main/<topic>` and bump `harness_version`.
+  Then refresh the clone (`scripts/aws-crew.sh workflow` re-runs pipeline-setup). No change is needed here unless
+  `format_version` changes.
+- `--smoke` doesn't use the harness; it tests only the platform (AWS + browser).
+
+## AWS account
+Nova Act always runs in the **kirazygamecreator account (`opensearchdev`)**, never in the categorysolitaire account:
+- On the instance: the default boto3 chain, which is the EC2 instance role.
+- Elsewhere: `--aws-profile opensearchdev` (or `NOVA_QA_AWS_PROFILE`). The workflow definition `kirazy-qa-player` must
+  exist in that account.
+- The runner refuses `--aws-profile categorysolitaire` (usage error).
+- `report.json` → `nova_act.aws_profile` records which credentials were used.
 
 ## Device emulation (what the SDK supports)
 | Part | How |
