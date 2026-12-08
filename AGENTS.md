@@ -98,3 +98,23 @@ Purpose: compare multi-agent autonomous coding against the other methods in cate
 - zsh treats `$b:A...` as a path modifier (`origin/$b:AGENTS.md` broke); use `${b}:` or `bash -c`.
 - categorysolitaire card board orientation (PR #12): portrait = fronts, landscape = backs on EVERY device (phones and desktop windows); short landscape screens (max-height 540px) keep swipe slides, taller landscape windows get one wide card per row (height clamp(440px,31vw,520px)). A JS fit step scales each 28-column record table to one row per tag (12px at 1440px, 9.1px on an iPhone 15 Pro landscape, 6.7px at 667px, 5.5px at 568px). Verify with a Playwright script that renders the board at several window sizes and stress-tests extra tag rows; the toggle overrides the default per orientation until the orientation changes.
 - A worktree-isolated session refuses `git -c ...` options, `--exec` and one-off credential helpers: clone the other repo INSIDE the worktree, switch its remote to SSH (`git remote set-url origin git@github.com:OWNER/REPO.git`) and push plainly; squash with `git reset --soft` instead of an --exec rebase.
+- Kiro Crew QA player = **Amazon Nova Act** (2026-12-08, `scripts/nova-qa/run.py`, see its README + docs/pipeline.md). Verified facts:
+  - The service exists only in **us-east-1**: us-west-2 has no endpoint.
+  - CLI: `aws nova-act ...`. A workflow definition must exist first (`kirazy-qa-player`, created with the CLI; there is no Terraform resource). Its S3 `--export-config` is optional and not used.
+  - IAM: the instance role's existing `nova-act:*` is enough, through the default boto3 chain. No service-linked role, no keys, no IAM/Terraform change.
+  - Models: `nova-act-latest` = v1.0; `nova-act-preview` = v1.1.
+  - Pricing: $4.75 per agent hour. The service returns no token counts; record acts, steps and the SDK's "time worked".
+- Nova Act SDK (`nova-act` 4.0.234.0) quirks:
+  - It pre-checks TLS on `https://` even for an `http://` target. Pass `skip_ssl_precheck=True` for loopback.
+  - Viewports outside 1600x813 ±20% raise `InvalidScreenResolution`. Pass `ignore_screen_dims_check=True`; it then only warns.
+  - The default `chrome_channel` is `chrome`; use `chromium`.
+  - It exposes only window size + `user_agent`. DPR, mobile and touch need CDP `Emulation.*` on `nova.page`. Observations are resized to the CSS viewport, so DPR 3 keeps clicks aligned.
+  - Pin `playwright==<harness version>` so it reuses the cached Chromium build. Set `NOVA_ACT_SKIP_PLAYWRIGHT_INSTALL=1`.
+- Never `pip install --user` in the kirocrew container. The gateway runs `/usr/local/bin/python3.12` with the user site enabled, so nova-act's pins (`opentelemetry-sdk` 1.46 vs Crew's 1.44) would shadow Crew's packages on the next start. Use the venv `~/.venvs/nova-act` (image: `/opt/nova-act`). A venv's `bin/python` symlinks to the base interpreter, so detect "in venv" with `sys.prefix`, not realpath.
+- The earlier Crew QA failure ("appears to start a server", for `vite preview`) taught this: run anything a step needs (like a static host) INSIDE the one foreground command's own process (a 127.0.0.1 `http.server` thread), not as a background daemon. Don't rephrase commands to get past a guard.
+- First Nova Act QA run (2026-12-08, Crew build `kirocrew.auto.spec`):
+  - INCOMPLETE: 25 acts, 113 steps, 598 s, about $0.78, score 0.
+  - The agent manages draws and some moves, but often confuses item and title cards and sometimes hits the 15-step act
+    cap. Treat its anomalies as *suspected* findings until checked against screenshots/DOM.
+  - A full win needs far more than 25 acts (about 100 cards), so INCOMPLETE is the expected outcome at this budget.
+- `scripts/check-secrets.sh` flags an all-zero UUID as an account number. Use letters in fixture UUIDs.

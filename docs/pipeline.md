@@ -1,6 +1,6 @@
 # PDLC pipeline (Kiro Crew Workflow `pdlc-pipeline`)
 
-Product owner -> architect -> visual designer -> coder + test writer (parallel) -> integrate/fix loop -> reviewer -> localhost deploy -> QA player.
+Product owner -> architect -> visual designer -> coder + test writer (parallel) -> integrate/fix loop -> reviewer -> build -> Nova Act QA player.
 Each hop hands over **files**. The workflow script only passes paths and status values between steps (structured `schema=` replies).
 Source: `.kiro/workflows/pdlc-pipeline.py`. Roles: `.kiro/agents/*.json`.
 
@@ -24,8 +24,10 @@ Source: `.kiro/workflows/pdlc-pipeline.py`. Roles: `.kiro/agents/*.json`.
             ▼
  [reviewer] git diff <app>...<work> ─▶ <spec>/progress/review.md   REQUEST_CHANGES ─▶ 1 implementer fix round
             ▼
- [qa-player] refresh harness to categorysolitaire origin/main, npm run build, vite preview 127.0.0.1:<port>,
-             npm run qa:evaluate --observer dom --games 1 ─▶ <spec>/progress/qa-report.md, qa-player/, metrics/results.md row
+ [qa-player] npm ci && npm run build, then ONE command: python3 /workspace/repo/scripts/nova-qa/run.py --dist app/dist
+             (hosts dist in-process on 127.0.0.1; Amazon Nova Act plays at iPhone 15 Pro size, instance role auth)
+             ─▶ <spec>/progress/qa-report.md, report.json, screens/, nova-act-logs/, metrics/results.md row
+             BUILD_FAILED ─▶ BLOCKED (not merged); INCOMPLETE is a valid result and does not block
             ▼
  [qa-player] commits qa-report on <work> (only on feature/ or hotfix/ branches)   (play=skip skips this stage)
             ▼
@@ -42,7 +44,7 @@ Crew agents follow the categorysolitaire AGENTS.md. One block, `.kiro/standards/
 - Merges: git's default `Merge branch 'feature/<app>/<slug>...'` subjects, always `--no-ff`. Never main, never push, never tags.
 - Enforced in code: no main/master target, slug/app-branch/type validation, the exact git commands of prepare/merge. Instructed only: the agents' own commit subjects and token estimates (unless the target repo's commit-msg hook rejects them).
 
-Extra args: `type=hotfix`, `from=build` (reuse an existing design/, skip architect + visual designer), `play=skip` (skip the local QA play; the categorysolitaire QA player still runs after the merge is pushed).
+Extra args: `type=hotfix`, `from=build` (reuse an existing design/, skip architect + visual designer), `play=skip` (skip the Nova Act QA play; the categorysolitaire QA player still runs after the merge is pushed), `max_acts=`, `max_seconds=` (QA budgets).
 
 ## Install (no container restart)
 - AWS: `scripts/aws-crew.sh push && scripts/aws-crew.sh personas && scripts/aws-crew.sh workflow`
@@ -51,7 +53,8 @@ Extra args: `type=hotfix`, `from=build` (reuse an existing design/, skip archite
 `workflow` does the following:
 - Copies the roles into the container.
 - Seeds `~/workplace/kirazy-pipeline`.
-- Keeps `~/workplace/qa-harness` as a separate public clone of categorysolitaire **main**.
+- Keeps `~/workplace/qa-harness` as a separate public clone of categorysolitaire **main** (its Playwright version pins the Nova Act venv's Playwright, so both share one Chromium build).
+- Creates/updates the Nova Act venv `~/.venvs/nova-act` (pinned `nova-act` SDK; isolated from Kiro Crew's own Python packages).
 - Installs Chromium and its libraries. The libraries go in live as root; `local/Dockerfile` bakes them in on the next rebuild.
 - Enables the Workflows app.
 - Saves the script to the Crew library.
@@ -71,9 +74,42 @@ Type in any dashboard chat (Crew dashboard → new chat):
 2. Read the gate card and `<repo>/game-spec/<slug>/TASK.md`.
 3. Type `/workflow pdlc-pipeline approve <slug>`. For another repo, add `repo=… branch=…`.
 
-**C. QA any installed version only:** `/workflow pdlc-pipeline play <slug> <url>`. The URL can be localhost or a deployed subdomain. Optional `out=<dir>`.
+**C. QA any installed version only:** `/workflow pdlc-pipeline play <slug> <url>`. The URL can be localhost or a deployed subdomain. Optional `out=<dir>`, `max_acts=<n>` (25), `max_seconds=<s>` (900).
 
 Progress: the sidebar's **Workflows** page (`/workflows`) shows the phase, each agent step with its label (`architect`, `coder`, `unit-tests`, `integrate`, `fix:2`, `review`, `qa-player`), its last tool, and the final JSON result: `MERGED_LOCALLY` / `BLOCKED` (stage + reason + next) / `AWAITING_G1`. Credits: `kirocrew usage --by session` (steps are `wf:<run>:<n>` sessions).
+
+## QA player: Amazon Nova Act (scripts/nova-qa/run.py)
+The first Crew QA run (2026-12-04) played nothing: the step's shell tool refused `vite preview` ("appears to start a
+server"). The QA stage now runs ONE foreground command. That command hosts `app/dist` inside its own process on
+127.0.0.1 and plays the game with **Amazon Nova Act**, the AWS browser-agent service: us-east-1 only, workflow definition
+`kirazy-qa-player`, model `nova-act-latest`. It authenticates with the EC2 instance role, so no keys are involved.
+- **Device:** iPhone 15 Pro, 393x852 at DPR 3, mobile, touch emulation, iOS Safari user agent. The SDK sets window size and
+  UA; CDP emulation on the SDK's page adds DPR, mobile and touch. See `scripts/nova-qa/README.md`.
+- **Acts:** one orientation act, then one act per legal move, following the TASK.md rules (tap-to-move). After each act the
+  runner reads the DOM for "You Win", the score, and console errors.
+- **Outcomes:** WIN / INCOMPLETE / BLOCKED / BUILD_FAILED. Confirmed findings need DOM or console evidence; the agent's
+  anomaly notes are *suspected* findings.
+- **Cost:** $4.75 per agent hour. No token counts are returned. The report records acts, steps, agent seconds and the
+  estimated cost.
+- **By hand:**
+  - In the container (`scripts/aws-crew.sh shell`, then `sudo docker exec -it kirocrew bash`):
+    `python3 /workspace/repo/scripts/nova-qa/run.py --dist <repo>/app/dist --slug <slug> --out ~/workplace/nova-qa-runs/<slug> --max-acts 25 --timeout 900`
+    (or `--url https://...`; `--smoke` runs a 1-act self-test).
+  - From a Crew chat: `/workflow pdlc-pipeline play <slug> <url>`. The full pipeline runs the same command on the
+    freshly built `app/dist`.
+- **Tested 2026-12-08 in the AWS container (runner run directly, not through a workflow step):**
+  - Smoke: SMOKE_OK, 1 act, 2 steps, about 13 s, about $0.01. Viewport 393x852, DPR 3, 5 touch points, iPhone UA.
+  - Real run on a copy of the Kiro Crew build (`kirocrew.auto.spec`, dist from 2026-12-04, `--max-acts 25 --timeout 900`):
+    - Outcome **INCOMPLETE**: 25 acts, 113 steps, 598 s, about 592 agent-seconds (about $0.78). DOM score 0 at the end
+      (no category completed).
+    - Two acts hit the 15-step cap. The agent often misnamed item cards as "title" cards.
+    - Four suspected findings: title cards refused by foundation slots, and a category not completing.
+    - Two console 404s.
+    - The page's layout viewport was 402x870, not 393x852: content overflows the iPhone width, so mobile Chrome zooms
+      out. The runner now reports this as a confirmed finding and logs the URLs of failed HTTP responses.
+- **Not tested:** the qa-player step itself inside a Crew workflow session (the runner was tested directly in the
+  container). If the step's tool policy refuses the command, the step reports BLOCKED with the refusal; nobody works
+  around it.
 
 ## Gates
 - **G1 spec**: only a human launch with `approve` (or the PO chat on an explicit "approve") records it. The architect refuses unapproved specs.
@@ -93,7 +129,7 @@ Approvals: workflow steps run with `ToolApprovalPolicy.AUTO_APPROVE`. Only the d
 
 ## Metrics and tokens
 - Per step: credits via `kirocrew usage --by session` and the run events (elapsed per step).
-- Per play: `metrics/results.md` row in the target repo (date, slug, target, outcome, findings, harness SHA, verify rounds, review).
+- Per play: `metrics/results.md` row in the target repo (date, slug, target, outcome, findings, player = Nova Act model, acts/steps/seconds/~$ and workflow run id).
 - Token cost: about 8-10 sessions per run, plus 2 for each extra fix round. Each session pays its role prompt (~300-600 tokens) and the step prompt (~150-400 tokens). The prepare step is a small fixed-overhead session (~1 turn). The visual-designer adds one session per run.
 
 ## Tested vs not tested (2026-12-04, local Colima container, toy spec `footer-dryrun`)
@@ -108,11 +144,11 @@ Approvals: workflow steps run with `ToolApprovalPolicy.AUTO_APPROVE`. Only the d
   - The parallel build, integrate/fix loop, reviewer and qa-player stages end to end.
   - Chromium inside a Crew-sandboxed step.
   - Whether role `permissions` are enforced.
-  - Background `vite preview` inside a step session.
+  - The Nova Act qa-player step inside a workflow session (the runner itself was tested in the container, 2026-12-08).
   - The AWS run.
   - Release.
 
 ## Known limits
 - No in-run human prompt or notifications (ports not wired). Watch `/workflows`.
-- The QA harness DOM observer is a supplemental smoke (`--games 1`), not the 10-game benchmark.
+- The Nova Act QA play is a bounded smoke play-through (25 acts by default; a full game needs far more moves), so INCOMPLETE is the expected outcome. It is supplemental evidence, not the categorysolitaire 10-game benchmark.
 - Worktrees live in `~/workplace/kirazy-pipeline-wt/` and are reused per slug (`git worktree remove --force` on rerun).

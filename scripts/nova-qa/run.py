@@ -367,11 +367,19 @@ def play(args, target, out_dir, report, t0):
             page = nova.page
             page.on("console", lambda m: m.type == "error" and errors.append("console: " + m.text))
             page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+            page.on("response", lambda r: r.status >= 400 and errors.append("http %d: %s" % (r.status, r.url)))
             _cdp = apply_device(page, report)  # keep the CDP session alive for the whole run
             page.reload(wait_until="load")
             page.wait_for_timeout(800)
             report["device"]["emulation"]["viewport_after_reload"] = page.evaluate(
                 "() => [innerWidth, innerHeight, devicePixelRatio, navigator.maxTouchPoints, navigator.userAgent.includes('iPhone')]")
+            vw = report["device"]["emulation"]["viewport_after_reload"][0]
+            if not args.smoke and isinstance(vw, (int, float)) and vw > DEVICE["width"]:
+                # Mobile Chrome widens the layout viewport (zooms out) when content overflows device-width.
+                report["findings"]["confirmed"].append({
+                    "finding": "layout is wider than the %d px iPhone viewport (innerWidth %s after load): the page "
+                               "is zoomed out / scrolls horizontally" % (DEVICE["width"], vw),
+                    "evidence": "report.json device.emulation.viewport_after_reload"})
 
             def snap(n):
                 p = shots / ("act-%02d.png" % n)
@@ -439,6 +447,13 @@ def play(args, target, out_dir, report, t0):
                     report["findings"]["confirmed"].append({"finding": "score rose by %d (not a multiple of 100)" % (score - last_score),
                                                             "evidence": "DOM text after act %d, %s" % (n, rec.get("screenshot"))})
                 last_score = score if score is not None else last_score
+                # Evidence for later review: visible text + aria labels (foundation slots, piles) after the act.
+                try:
+                    rec["dom_labels"] = page.evaluate(
+                        "() => [...document.querySelectorAll('[aria-label]')].map(e => e.getAttribute('aria-label')).slice(0, 40)")
+                except Exception:
+                    pass
+                rec["dom_score"] = score
                 if re.search(r"you win", text, re.I):
                     report["outcome"], report["outcome_reason"] = "WIN", "'You Win' text in the DOM after act %d" % n
                     break
