@@ -42,8 +42,9 @@ def load_workflow():
 class FakeCtx:
     """Records each agent prompt; answers like a successful run."""
 
-    def __init__(self, args, branch="toy.app"):
+    def __init__(self, args, branch="toy.app", play_outcome="INCOMPLETE"):
         self.args, self.now, self.prompts, self.branch = args, "2026-01-01T00:00:00Z", [], branch
+        self.play_outcome = play_outcome
 
     def phase(self, _t):
         pass
@@ -62,14 +63,17 @@ class FakeCtx:
                     "specs": [{"path": "game-spec/footer-dryrun/TASK.md", "g1_approved": True, "has_design": True}]}
         if label in ("integrate",) or label.startswith("fix") or label == "review-fix":
             return {"status": "PASS"}
+        if label == "qa-player":
+            return {"status": "DONE", "outcome": self.play_outcome, "confirmed_findings": 0, "runtime_errors": 0,
+                    "summary": "played"}
         if label == "review":
             return {"verdict": "APPROVE", "tokens": 9000}
         tokens = {"architect": 14000, "visual-designer": 8000, "po:g1": 3000}.get(label)
         return {"status": "DONE", "summary": "Merge branch 'x'", "tokens": tokens}
 
 
-def run(mod, args, branch="toy.app"):
-    ctx = FakeCtx(args, branch)
+def run(mod, args, branch="toy.app", play_outcome="INCOMPLETE"):
+    ctx = FakeCtx(args, branch, play_outcome)
     result = asyncio.run(mod.workflow(ctx))
     return ctx, result
 
@@ -135,6 +139,29 @@ def main():
     check(r3.get("status") == "USAGE", "guard: branch=main -> USAGE")
     _, r4 = run(mod, {"input": "build footer-dryrun type=wip"})
     check(r4.get("status") == "USAGE", "guard: type=wip -> USAGE")
+
+    # 3b: Nova Act QA player stage (scripts/nova-qa/run.py hosts app/dist in-process; no preview daemon).
+    ctx5, r5 = run(mod, {"input": "build footer-dryrun repo=/r branch=toy.app"})
+    labels5 = [l for l, _ in ctx5.prompts]
+    qa = dict(ctx5.prompts).get("qa-player", "")
+    check(r5.get("status") == "MERGED_LOCALLY" and labels5[-2:] == ["qa-player", "merge"]
+          and r5.get("play", {}).get("outcome") == "INCOMPLETE", "build runs qa-player before merge; INCOMPLETE does not block")
+    check("python3 /workspace/repo/scripts/nova-qa/run.py --dist app/dist --slug footer-dryrun" in qa
+          and "--max-acts 25 --timeout 900" in qa and "--build-exit <rc>" in qa and "--metrics metrics/results.md" in qa,
+          "play step runs the Nova Act runner on app/dist with default budgets")
+    check(not re.search(r"vite preview|npm run dev|http\.server|qa-harness|curl ", qa.replace("never start a preview/dev server", "")),
+          "play step starts no server and uses no old harness")
+    _, r6 = run(mod, {"input": "build footer-dryrun repo=/r branch=toy.app"}, play_outcome="BUILD_FAILED")
+    check(r6.get("status") == "BLOCKED" and r6.get("stage") == "play", "BUILD_FAILED in the QA stage blocks the merge")
+    ctx7, r7 = run(mod, {"input": "play footer-dryrun https://example.com/ repo=/r max_acts=5 max_seconds=300"})
+    qa7 = dict(ctx7.prompts).get("qa-player", "")
+    check(r7.get("status") == "PLAYED" and "--url https://example.com/ --slug footer-dryrun" in qa7
+          and "--max-acts 5 --timeout 300" in qa7 and "--dist" not in qa7, "play mode: --url, custom budgets, no build")
+    role = json.loads((ROOT / ".kiro/agents/qa-player.json").read_text())
+    allow = role["permissions"]["rules"][1]["match"]
+    deny = role["permissions"]["rules"][2]["match"]
+    check("python3 /workspace/repo/scripts/nova-qa/run.py *" in allow and not any("preview" in a or "curl" in a or a == "kill *" for a in allow)
+          and "npx vite preview*" in deny and "git push*" in deny, "qa-player may run the runner, not servers; push still denied")
 
     # 4: subjects parse.
     every = samples + subjects + ["0_sync_pipeline_config [kind:setup]", "0_sync_crew_workspace_from_abc1234 [kind:setup]"]

@@ -6,6 +6,7 @@
 #   3. QA harness checkout ~/workplace/qa-harness: public https clone tracking categorysolitaire origin/main
 #      (never pinned; qa-player re-fetches main before every run) + npm ci + Playwright Chromium.
 #      Chromium system libs need root: scripts/aws-crew.sh workflow does that via docker exec -u 0.
+#   3b. Nova Act QA player venv ~/.venvs/nova-act (pinned nova-act + Playwright matching the harness's Chromium)
 #   4. Workflows app enabled; .kiro/workflows/pdlc-pipeline.py validated and saved to the library
 # Local: scripts/local-pipeline.sh          AWS: scripts/aws-crew.sh workflow   (after `push`)
 # `... bash -s check` only runs the headless Chromium launch test (after system libs are installed).
@@ -51,6 +52,15 @@ git -C "$H" fetch -q origin main && git -C "$H" checkout -q -f origin/main
 echo "   harness at $(git -C "$H" rev-parse --short HEAD)"
 ( cd "$H" && { [ -d node_modules/playwright ] || npm ci --no-audit --no-fund --loglevel=error; } \
   && npx playwright install chromium 2>&1 | tail -1 )
+
+echo "== Nova Act QA player venv (~/.venvs/nova-act; isolated so its pins never shadow Kiro Crew's packages)"
+NV="$HOME/.venvs/nova-act"; NOVA_ACT_VERSION=4.0.234.0
+PWV=$(cd "$H" && node -p 'require("playwright/package.json").version' 2>/dev/null || echo 1.61.0)
+if ! "$NV/bin/python" -c "import importlib.metadata as m,sys; sys.exit(m.version('nova-act')!='$NOVA_ACT_VERSION' or m.version('playwright')!='$PWV')" 2>/dev/null; then
+  python3 -m venv "$NV" && "$NV/bin/pip" install -q --no-cache-dir --disable-pip-version-check "nova-act==$NOVA_ACT_VERSION" "playwright==$PWV" 2>&1 | tail -2
+fi
+"$NV/bin/python" -m playwright install chromium 2>&1 | tail -1   # same build as the harness's Playwright: no download
+"$NV/bin/python" -c "import importlib.metadata as m; print('   nova-act', m.version('nova-act'), 'playwright', m.version('playwright'))"
 
 echo "== workflow"
 kirocrew app list 2>/dev/null | grep -q '^workflows .*enabled' || kirocrew app enable workflows 2>&1 | tail -1

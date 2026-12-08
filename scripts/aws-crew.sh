@@ -3,11 +3,11 @@
 #   scripts/aws-crew.sh shell        interactive root-capable shell (SSM Session Manager)
 #   scripts/aws-crew.sh login        one-time interactive `kiro-cli login --use-device-flow` inside the kirocrew container
 #   scripts/aws-crew.sh token [ttl]  mint a dashboard link by hand (normally not needed: Cognito login -> /_crew/login)
-#   scripts/aws-crew.sh push         copy the crew workspace (.kiro/, game-spec/TASK.md at git HEAD) to the instance
+#   scripts/aws-crew.sh push         copy the crew workspace (.kiro/, game-spec/TASK.md, scripts/nova-qa at git HEAD) to the instance
 #   scripts/aws-crew.sh deploy-key [repo]  per-repo GitHub deploy key in the container (default categorysolitaire); prints the PUBLIC key only
 #   scripts/aws-crew.sh mcp          install pinned MCP servers (AWS docs, Terraform) from local/crew-mcp.json and probe them
 #   scripts/aws-crew.sh personas     create dashboard personas (crew-<role>) linked to the role files (run after push)
-#   scripts/aws-crew.sh workflow     install the PDLC pipeline + QA harness (categorysolitaire main) + Chromium (after push; no restart)
+#   scripts/aws-crew.sh workflow     install the PDLC pipeline + QA harness + Nova Act venv + Chromium (after push; no restart)
 #   scripts/aws-crew.sh status       containers, memory/swap, kirocrew doctor
 #   scripts/aws-crew.sh reload       re-run the auth layer (/opt/kirazy/auth-up.sh) after changing allowed_email_domain
 #   scripts/aws-crew.sh crew-logout  revoke every Crew dashboard session (users re-enter via Cognito + broker)
@@ -40,8 +40,9 @@ case "${1:-}" in
     url="${CREW_URL:-$(tf url)}"
     interactive "sudo docker exec kirocrew kirocrew token --ttl ${2:-2h}" | sed -E "s#https?://(localhost|127\.0\.0\.1|0\.0\.0\.0):5476#$url#g" ;;
   push)
-    # Small (~15 KB) tarball inline in the SSM command; agents/steering/spec only, from committed HEAD.
-    b64=$(git archive --format=tar.gz HEAD .kiro game-spec/TASK.md game-spec/TASK.template.md | base64 | tr -d '\n')
+    # Small (~25 KB) tarball inline in the SSM command; agents/steering/spec + scripts/nova-qa (the Nova Act QA runner,
+    # /workspace/repo/scripts/nova-qa in the container), from committed HEAD.
+    b64=$(git archive --format=tar.gz HEAD .kiro game-spec/TASK.md game-spec/TASK.template.md scripts/nova-qa | base64 | tr -d '\n')
     run <<EOF
 set -euo pipefail
 R=/opt/kirazy/repo
