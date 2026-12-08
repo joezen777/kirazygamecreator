@@ -1,0 +1,9 @@
+{
+  "name": "kirazy-agentcore-qa-runtime",
+  "private": true,
+  "type": "module",
+  "description": "AgentCore Runtime container that hosts the categorysolitaire qa-harness-agentcore-browser variant",
+  "dependencies": {
+    "@aws-sdk/client-s3": "3.1186.0"
+  }
+}
